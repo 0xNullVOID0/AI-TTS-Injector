@@ -23,11 +23,6 @@ ocr_counter = 0
 
 # TODO resize ocr image and other ocr pre and or post processing for more accurate scans
 
-# TODO move to global config
-ANSI_GREEN = "\033[92m"
-ANSI_RED = "\033[91m"
-ANSI_RESET = "\033[0m"
-
 @profiler.time_profile
 def send(text, voice):
     # prevent empty requests
@@ -99,13 +94,13 @@ def start_processing(window):
         if should_send:
             print(f"TEXT SELECTED: {text}")
             config.duplicate = False
-            print(f"{ANSI_GREEN}SENDING{ANSI_RESET}")
+            pprint(f"SENDING", Color.GREEN)
             send(text.lower(), voice)
         elif testing_limited:
-            print(f"{ANSI_RED}TESTING LIMIT REACHED, SKIPPING{ANSI_RESET}")
+            pprint(f"TESTING LIMIT REACHED, SKIPPING", Color.ERROR)
             config.duplicate = True
         else:
-            print("DUPLICATE OR EMPTY TEXT, SKIPPING")
+            pprint("DUPLICATE OR EMPTY TEXT, SKIPPING")
             config.duplicate = True
             # TODO allow cycling between selections, as in first scan is selection 1, scan 2 selec 2 and loop, repeat
     else:

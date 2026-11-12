@@ -1,3 +1,6 @@
+from logger import log
+log()
+
 # Press Double Shift to search everywhere for classes, files, tool windows, actions, and settings.
 import builtins
 import atexit
@@ -26,8 +29,8 @@ from window_handler import Window, user32, WinEventProcess, EVENT_WINDOW_FOCUS_C
 from helpers import pprint, Color
 import popup_gui
 
-builtins.pprint = pprint # pyright: ignore [reportAttributeAccessIssue, reportUndefinedVariable] 
-builtins.Color = Color   # pyright: ignore [reportAttributeAccessIssue, reportUndefinedVariable]
+setattr(builtins, "pprint", pprint)
+setattr(builtins, "Color", Color)
 
 docker_manager = DockerManager(
     compose_file=COMPOSE_FILE,

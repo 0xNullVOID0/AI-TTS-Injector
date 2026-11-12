@@ -84,7 +84,7 @@ class Window:
             pprint(f"[Window] failed to calculate window center or click: {e}", Color.RED)
 
     # Triggers a keypress to the given window, optionally on the set interval.
-    def send_background_key(self, virtual_key, window=config.target_window, interval=config.interval):
+    def send_background_key(self, virtual_key, window=config.target_window, interval=config.interval): # TODO remove param var setting
         if not self.hwnd:
             return
         hwnd = self.hwnd
@@ -126,7 +126,12 @@ class Window:
 
         return self.blacklisted
 
-    def is_target(self, target=config.target_window):
+    def is_target(self, target: str | None=None) -> bool:
+        target = target if target is not None else config.target_window
+        
+        # if target is None: # TODO irrelevant?
+        #     return False
+        
         if self.is_blacklisted():
             return False
 
