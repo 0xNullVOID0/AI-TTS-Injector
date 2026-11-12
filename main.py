@@ -1,4 +1,5 @@
 # Press Double Shift to search everywhere for classes, files, tool windows, actions, and settings.
+import builtins
 import atexit
 import ctypes
 import os
@@ -22,7 +23,11 @@ from queue_handler import q
 from snipping_selector import SnippingSelector
 from startup_checks import ensure_backend_ready
 from window_handler import Window, user32, WinEventProcess, EVENT_WINDOW_FOCUS_CHANGED, EVENT_SYSTEM_FOREGROUND
+from helpers import pprint, Color
 import popup_gui
+
+builtins.pprint = pprint # pyright: ignore [reportAttributeAccessIssue, reportUndefinedVariable] 
+builtins.Color = Color   # pyright: ignore [reportAttributeAccessIssue, reportUndefinedVariable]
 
 docker_manager = DockerManager(
     compose_file=COMPOSE_FILE,
@@ -31,6 +36,7 @@ docker_manager = DockerManager(
 )
 atexit.register(docker_manager.close)
 
+# TODO configure pylance properly, remove ignore pyright?
 # TODO add GUI for settings, config, customization like voice selection, target window selection
 # TODO live translation?
 # TODO pipeline CI/CD stuff

@@ -26,7 +26,8 @@ def clean_text(text):
 def fix_ocr(text):
         # TODO fix bug, can enter here with empty string and then it will return empty string and will crash, but error happens before here then. see CRASH_LOG_2
     # ocr often mistakes . for : and , for ; messing up speed of talking and pauses
-    text = text.replace(":", ".").replace(";", ",").replace("_", "...")
+    
+    text = text.replace(":", ".").replace(";", ",").replace("_", "...") # TODO fix Exception has occurred: AttributeError cuz empty ocr i assume? or what 'int' object has no attribute 'replace'
 
     # manually add ' and other adjustments when it doesn't get scanned correctly
     corrections = {

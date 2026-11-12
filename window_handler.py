@@ -53,11 +53,20 @@ class Window:
 
 
     def __repr__(self):
-        return (f"[Window] {self.title}\nPID: {self.pid}\nBlacklisted: {self.blacklisted}\n"
+        return (f"[Window] {self.title}\nPID: {self.pid} Blacklisted: {self.blacklisted}\n"
                 f"Path: {self.path}")
 
 
-    def send_background_click(self, window=config.target_window, interval=config.interval):
+# TODO typehints
+
+    def send_background_click(self, window=None, interval=None):
+        window = window or config.target_window
+        interval = interval if interval is not None else config.interval
+        
+        if window is None:
+            pprint(f"[Window] failed to calculate window center or click: UNDEFINED WINDOW", color=Color.RED)
+            return
+        
         try:
             # get relative window size and calc coords
             width, height = window.get_dimensions()
@@ -72,7 +81,7 @@ class Window:
             time.sleep(0.05)
             win32gui.PostMessage(window.hwnd, win32con.WM_LBUTTONUP, 0, click_coords)
         except Exception as e:
-            print(f"[Window] failed to calculate window center or click: {e}")
+            pprint(f"[Window] failed to calculate window center or click: {e}", Color.RED)
 
     # Triggers a keypress to the given window, optionally on the set interval.
     def send_background_key(self, virtual_key, window=config.target_window, interval=config.interval):
@@ -106,10 +115,15 @@ class Window:
             print("\n[Window] Interval loop stopped.")
 
     def is_blacklisted(self):
-        # aggressive blacklist check, if path just matches any word in blacklist # TODO maybe too harsh and false positive risk?
-        if self.path and any(word in self.path for word in config.blacklist):
-            print("[Window] Program on blacklist, skipping")
-            self.blacklisted = True
+        if self.blacklisted: # prevent redundant blacklist checks
+            return True
+
+        if self.path:
+            exe_name = os.path.basename(self.path).lower() # only compare with exe name to prevent false positives from path comparisons
+            if any(word.lower() in exe_name for word in config.blacklist):
+                print(f"[Window] {exe_name} is blacklisted, skipping")
+                self.blacklisted = True
+
         return self.blacklisted
 
     def is_target(self, target=config.target_window):
@@ -252,7 +266,7 @@ class Window:
     def on_focus_change(win_event_hook, event, hwnd, id_object, id_child, event_thread, event_time):
         # set active window so its globally available
         config.active_window = Window(hwnd)
-        print(f"[Window] FOCUS CHANGED\n{config.active_window}")
+        pprint(f"[Window] FOCUS CHANGED\n{config.active_window}")
 
         # TODO if autoplay on stop checking as intensely
 
