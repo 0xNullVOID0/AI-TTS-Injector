@@ -27,11 +27,11 @@ class LiveControlPanel:
 
         # set size and position
         screen_width = self.root.winfo_screenwidth()
-        window_width, window_height = 420, 210
+        window_width, window_height = 420, 260
         x_coord = int((screen_width / 2) - (window_width / 2))
         y_coord = 150
         self.root.geometry(f"{window_width}x{window_height}+{x_coord}+{y_coord}")
-        self.root.minsize(380, 190)
+        self.root.minsize(380, 240)
 
         # UI config
         self.style = ttk.Style()
@@ -41,6 +41,8 @@ class LiveControlPanel:
         # setup toggle buttons with style settings
         self.style.configure("Running.TButton", font=("Segoe UI", 9, "bold"), borderwidth=0, focuscolor="none")
         self.style.configure("Autoplay.TButton", font=("Segoe UI", 9, "bold"), borderwidth=0, focuscolor="none")
+        self.style.configure("Testing.TButton", font=("Segoe UI", 9, "bold"), borderwidth=0, focuscolor="none")
+        self.style.configure("TestReset.TButton", font=("Segoe UI", 8, "bold"), borderwidth=0, focuscolor="none")
 
         # map the active states so hover doesn't break them
         self.style.map("Running.TButton",
@@ -48,6 +50,14 @@ class LiveControlPanel:
                        foreground=[("active", "#ffffff")])
 
         self.style.map("Autoplay.TButton",
+                       background=[("active", "#4a4a5a")],
+                       foreground=[("active", "#ffffff")])
+
+        self.style.map("Testing.TButton",
+                       background=[("active", "#4a4a5a")],
+                       foreground=[("active", "#ffffff")])
+
+        self.style.map("TestReset.TButton",
                        background=[("active", "#4a4a5a")],
                        foreground=[("active", "#ffffff")])
 
@@ -154,6 +164,17 @@ class LiveControlPanel:
 
         container.columnconfigure(1, weight=1)
 
+        # --- CONTROLLER 5: Testing Mode Toggle + Reset Row ---
+        ttk.Label(container, text="Testing Mode:").grid(row=4, column=0, sticky="w", pady=12)
+
+        self.btn_testing_toggle = ttk.Button(container, style="Testing.TButton", command=self.on_testing_toggle)
+        self.btn_testing_toggle.grid(row=4, column=1, sticky="ew", padx=(10, 5), pady=6)
+
+        self.btn_testing_reset = ttk.Button(container, text="RESET", width=7, style="TestReset.TButton",
+                                            command=self.on_testing_reset)
+        self.btn_testing_reset.grid(row=4, column=2, padx=5, pady=6, sticky="e")
+        self.refresh_testing_button_view()
+
         # --- Window resize from corner ---
         self.grip = tk.Label(self.root, text="◢", bg="#1e1e24", fg="#3e3e4a", font=("Segoe UI", 8), cursor="size_nw_se")
         self.grip.pack(side="right", anchor="se")
@@ -177,6 +198,7 @@ class LiveControlPanel:
                 self.close()
 
     def _safe_show(self):
+        self.refresh_testing_button_view()
         self.root.deiconify()
         self.root.lift()
         self.root.focus_force()
@@ -243,6 +265,32 @@ class LiveControlPanel:
         else:
             self.btn_autoplay_toggle.config(text="AUTOPLAY OFF")
             self.style.configure("Autoplay.TButton", background="#c62828", foreground="#ffffff")
+
+    def on_testing_toggle(self):
+        with config.testing_lock:
+            config.testing = not config.testing
+            config.tested = False
+        self.refresh_testing_button_view()
+
+    def on_testing_reset(self):
+        # allow the next OCR scan to send again without leaving testing mode
+        with config.testing_lock:
+            config.tested = False
+        print("Testing limit reset")
+
+    def refresh_testing_button_view(self):
+        if self.style is None:
+            return
+
+        with config.testing_lock:
+            testing = config.testing
+
+        if testing:
+            self.btn_testing_toggle.config(text="TESTING ON (1 SEND)")
+            self.style.configure("Testing.TButton", background="#b26a00", foreground="#ffffff")
+        else:
+            self.btn_testing_toggle.config(text="TESTING OFF")
+            self.style.configure("Testing.TButton", background="#4a4a5a", foreground="#ffffff")
 
     # --- Frame Windows Mechanics ---
     def start_window_drag(self, event):

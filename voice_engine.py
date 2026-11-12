@@ -12,6 +12,8 @@ ResponseFormat = Literal["mp3", "opus", "aac", "flac", "wav", "pcm"]
 # TODO tag queue order if multiple download threads to maintain proper audio order, or single thread enough?
 # TODO saving audio for debugging and general config option for it 
 # TODO mp3 options and config from the paid api's + the required playback and processing code
+# TODO audio, text chunking
+
 class VoiceEngine():
     def __init__(self) -> None:
         self.model: str = "kokoro"

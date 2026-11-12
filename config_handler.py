@@ -1,5 +1,4 @@
 import threading
-
 from config_store import CONFIG_FILE, LOCAL_CONFIG_FILE, ConfigStore
 
 # TODO if statements for relevant places in code
@@ -63,20 +62,24 @@ class _Config:
 
         self.filename = filename
         self.store = ConfigStore(filename)
-
         self.project_name = self.get("PROJECT_NAME")
         self.window_captures_folder = self.get("WINDOW_CAPTURES_FOLDER") or "window_captures"
         self.audio_folder = self.get("AUDIO_FOLDER")
+        
         self.target_window_title = self.get("TARGET_WINDOW_TITLE") or "Settings"
         self.target_window_path = self.get("TARGET_WINDOW_PATH")
         self.target_window = None
         self.active_window = None
+        self.name_selector, self.text_selector = self.get_window_selection_keys(self.get("TARGET_WINDOW_TITLE")) or None # TODO test, make sure this is
+        # TODO improve name and text selector setup to begin with
+        
         self.active_tts_api = self.get("ACTIVE_TTS_API") or "KOKORO"
         stored = self.store.json or {}
         self.default_voice = stored.get("DEFAULT_VOICE") or stored.get("DEFAULT_KOKORO_VOICE") or "af_bella"
         self.voice_map = self.get('VOICE_MAP') # map character names to the desired Kokoro voice codes
         self.last_text = None
         self.interval = float(self.get("INTERVAL")) # autoplay interval
+        
         self._running = True
         self.next = False
         self.debug = as_bool(self.get("DEBUG"))

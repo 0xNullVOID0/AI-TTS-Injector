@@ -1,15 +1,16 @@
 import io
 import queue
 import threading
+
 from pathlib import Path
-
-from openai import APIConnectionError, APIStatusError
 from pydub import AudioSegment
+from openai import APIConnectionError, APIStatusError
 
-from audio_player import AUDIO_FORMATS, AudioClip, AudioPlayer
-from config_handler import config
 from profiler import profiler
+from config_handler import config
+
 from voice_engine import voice_engine
+from audio_player import AUDIO_FORMATS, AudioClip, AudioPlayer
 
 
 class _QueueHandler():
@@ -194,8 +195,6 @@ class _QueueHandler():
                     # Tell the queue we are releasing our lock on this specific fetch operation
                     self.download_queue.task_done()
                     break
-
-
 
                 self.dl(download_task)
             except queue.Empty:
