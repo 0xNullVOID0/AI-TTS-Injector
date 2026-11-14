@@ -1,4 +1,7 @@
+from __future__ import annotations
+
 import ctypes
+from collections.abc import Callable
 import threading
 from ctypes import wintypes
 from typing import NamedTuple
@@ -41,31 +44,31 @@ class _MkbHandler:
         Keybind("SPEED_DOWN", "speed_down", "alt+page down", True),
     )
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.keybinds = config.get("KEYBINDS")
 
-    def set_keybinds(self, trigger):
+    def set_keybinds(self, trigger: Callable[[str], None]) -> None:
         # Keybinds from config.json override the defaults per action
         configured = self.keybinds or {}
         for keybind in self.KEYBIND_ACTIONS:
             hotkey = configured.get(keybind.key) or keybind.default
             try:
-                kb.add_hotkey(hotkey, trigger, args=[keybind.action], trigger_on_release=keybind.on_release)
+                kb.add_hotkey(hotkey, trigger, args=(keybind.action,), trigger_on_release=keybind.on_release)
             except Exception as exc:  # fallback to default keybind if the configured one is invalid
                 print(f"Keybind {keybind.key} '{hotkey}' was not accepted: {exc}")
                 if hotkey != keybind.default:
-                    kb.add_hotkey(keybind.default, trigger, args=[keybind.action], trigger_on_release=keybind.on_release)
+                    kb.add_hotkey(keybind.default, trigger, args=(keybind.action,), trigger_on_release=keybind.on_release)
 
 
-    def set_mousebinds(self, trigger):
+    def set_mousebinds(self, trigger: Callable[[], None]) -> None:
         mouse.on_click(trigger)
 
-    def set_autoplay_hook(self, func):
+    def set_autoplay_hook(self, func: Callable[[Window | None], None]) -> None:
         return
         # keybind hook for autoplay keybind events
         kb.hook(lambda e: self.on_key_event(e, config.target_window, func))
 
-    def on_key_event(self, event, window=config.target_window, func=None):
+    def on_key_event(self, event: kb.KeyboardEvent, window: Window | None = config.target_window, func: Callable[[Window | None], None] | None = None) -> None:
         # get ocr function from main file
         # start_ocr_callback = ocr_func
         return

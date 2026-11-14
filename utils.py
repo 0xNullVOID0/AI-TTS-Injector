@@ -1,18 +1,25 @@
 import json
+from collections.abc import Container, Mapping, Sequence
+from typing import Any, Protocol, runtime_checkable
+
 import requests
 from requests import status_codes
 
 
-def has_keys(array, *keys):
+def has_keys(array: Container[object], *keys: object) -> bool:
     return all(key in array for key in keys)
 
-BASE_URL = "http://127.0.0.1:5000/"
-HEADERS = {"Content-Type": "application/json"}
+BASE_URL: str = "http://127.0.0.1:5000/"
+HEADERS: dict[str, str] = {"Content-Type": "application/json"}
 
 # TODO rename json to payload?
-def api(route="/", _json=None, headers=HEADERS):
+def api(
+    route: str = "/",
+    _json: Mapping[str, Any] | Sequence[Any] | None = None,
+    headers: Mapping[str, str] = HEADERS,
+) -> requests.Response | None:
     url = BASE_URL + route
-    response = None
+    response: requests.Response
     if _json:
         response = requests.post(url, json=_json, headers=HEADERS, timeout=120)
     else:
@@ -25,7 +32,7 @@ def api(route="/", _json=None, headers=HEADERS):
     return response
 
 
-def is_json(my_string):
+def is_json(my_string: str | bytes | bytearray) -> bool:
     try:
         json.loads(my_string)
     except ValueError as e:
@@ -33,37 +40,50 @@ def is_json(my_string):
     return True
 
 
-def json_serial(obj):
-    if hasattr(obj, 'to_dict'):
+@runtime_checkable
+class _Serializable(Protocol):
+    """Anything exposing a to_dict hook for the json default callback."""
+
+    def to_dict(self) -> object: ...
+
+
+def json_serial(obj: object) -> object:
+    if isinstance(obj, _Serializable):
         return obj.to_dict()
     raise TypeError(f"Type {type(obj)} not serializable")
 
 
 
-data = '{"name": "Joker", "active": true}'
+data: str = '{"name": "Joker", "active": true}'
 print(is_json(data))
 
 
 # TODO move to own file?
 # Global APIClient class for cleaner, more readable and reusable code
 class APIClient:
-    def __init__(self, BASE_URL, HEADERS, client=None):  # TODO set user name fix hardcode
-        self.BASE_URL = BASE_URL
-        self.HEADERS = HEADERS
-        self.client = client
+    def __init__(self, BASE_URL: str, HEADERS: Mapping[str, str], client: requests.Session | None = None) -> None:  # TODO set user name fix hardcode
+        self.BASE_URL: str = BASE_URL
+        self.HEADERS: Mapping[str, str] = HEADERS
+        self.client: requests.Session | None = client
 
 
-    def api(self, route="/", payload=None, req_type=None):
+    def api(
+        self,
+        route: str = "/",
+        payload: str | bytes | bytearray | None = None,
+        req_type: str | None = None,
+    ) -> requests.Response | None:
         url = f"{self.BASE_URL}{route}"  # TODO improve
         print(f"[APIClient] Calling: {url}")
 
-        response = None
+        response: requests.Response
 
         if payload:
             if is_json(payload):
                 response = requests.post(url, json=payload, headers=self.HEADERS, timeout=120)
             else:
                 print(f"[APIClient] ERROR: payload {payload} failed, NOT (proper?) JSON")
+                return None
         elif req_type == "GET":
             response = requests.get(url, headers=self.HEADERS, timeout=120)
         else:

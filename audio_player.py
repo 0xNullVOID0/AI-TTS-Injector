@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+from numpy.typing import NDArray
 import sounddevice as sd
 from pydub import AudioSegment
 
@@ -129,7 +130,7 @@ class AudioPlayer:
         return not interrupted
 
     @staticmethod
-    def _decode(clip: AudioClip) -> tuple[np.ndarray, int]:
+    def _decode(clip: AudioClip) -> tuple[NDArray[np.signedinteger], int]:
         if clip.format == "pcm":
             if clip.sample_rate is None:
                 raise ValueError("PCM clips require a sample rate")

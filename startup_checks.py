@@ -3,13 +3,21 @@
 import urllib.error
 import urllib.request
 import webbrowser
-from tkinter import messagebox
+from tkinter import Misc, messagebox
+from typing import Literal, TypedDict
 from urllib.parse import urlparse
 
 from config_handler import config
+from docker_manager import DockerManager
+
+DockerPromptResult = Literal["ready", "continue", "quit"]
 
 
-def is_kokoro_available(timeout=2):
+class _DialogOptions(TypedDict, total=False):
+    parent: Misc
+
+
+def is_kokoro_available(timeout: float = 2) -> bool:
     """Return True when the configured Kokoro API answers on its health route."""
     base = str(config.kokoro_host or "http://localhost").rstrip("/")
     if "://" not in base:
@@ -33,9 +41,10 @@ def is_kokoro_available(timeout=2):
         return False
 
 
-def ensure_docker_ready(docker_manager, parent=None):
+def ensure_docker_ready(docker_manager: DockerManager, parent: Misc | None = None) -> DockerPromptResult:
     """Return 'ready', 'continue', or 'quit' after checking and prompting for Docker."""
     asked_to_start = False
+    dialog_options: _DialogOptions = {"parent": parent} if parent is not None else {}
     while True:
         status = docker_manager.check_docker()
         if status["ready"]:
@@ -49,7 +58,7 @@ def ensure_docker_ready(docker_manager, parent=None):
                 "Docker is not installed",
                 f"{message}\n\nYes: open the download page and quit\n"
                 "No: continue without Docker\nCancel: quit",
-                parent=parent,
+                **dialog_options,
             )
             if choice is True:
                 webbrowser.open("https://docs.docker.com/desktop/")
@@ -61,7 +70,7 @@ def ensure_docker_ready(docker_manager, parent=None):
                 "Docker CLI unavailable",
                 f"{message}\n\nYes: open the Docker Desktop page and quit\n"
                 "No: continue without Docker\nCancel: quit",
-                parent=parent,
+                **dialog_options,
             )
             if choice is True:
                 webbrowser.open("https://docs.docker.com/desktop/")
@@ -73,7 +82,7 @@ def ensure_docker_ready(docker_manager, parent=None):
                 "Docker Compose required",
                 f"{message}\n\nYes: open the Compose install page and quit\n"
                 "No: continue without Docker\nCancel: quit",
-                parent=parent,
+                **dialog_options,
             )
             if choice is True:
                 webbrowser.open("https://docs.docker.com/compose/install/")
@@ -85,7 +94,7 @@ def ensure_docker_ready(docker_manager, parent=None):
             start_now = messagebox.askyesno(
                 "Docker Desktop is not running",
                 f"{message}\n\nStart Docker Desktop now?",
-                parent=parent,
+                **dialog_options,
             )
             if start_now:
                 print("Starting Docker Desktop and waiting for the engine...")
@@ -94,13 +103,13 @@ def ensure_docker_ready(docker_manager, parent=None):
                 messagebox.showerror(
                     "Docker Engine unavailable",
                     docker_manager.describe_status(),
-                    parent=parent,
+                    **dialog_options,
                 )
 
         choice = messagebox.askyesnocancel(
             "Docker Engine not running",
             f"{message}\n\nYes: retry\nNo: continue without Docker\nCancel: quit",
-            parent=parent,
+            **dialog_options,
         )
         if choice is None:
             return "quit"
@@ -108,7 +117,7 @@ def ensure_docker_ready(docker_manager, parent=None):
             return "continue"
 
 
-def ensure_backend_ready(docker_manager, parent=None):
+def ensure_backend_ready(docker_manager: DockerManager, parent: Misc | None = None) -> bool:
     """Prepare the selected TTS backend; return False only when the user quits."""
     service_name = "kokoro-tts"
 
@@ -133,11 +142,12 @@ def ensure_backend_ready(docker_manager, parent=None):
     logs = docker_manager.get_service_logs(service_name, tail=20)
     if logs:
         print(f"Recent Kokoro logs:\n{logs}")
+    dialog_options: _DialogOptions = {"parent": parent} if parent is not None else {}
     messagebox.showerror(
         "Kokoro TTS unavailable",
         "Docker is running, but the Kokoro TTS service could not start.\n\n"
         "The app will stay open, but speech will fail until Kokoro is available.",
-        parent=parent,
+        **dialog_options,
     )
     print("Continuing without a ready Kokoro service.")
     return True

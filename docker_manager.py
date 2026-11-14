@@ -5,36 +5,88 @@ import os
 import shutil
 import subprocess
 import time
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any, Literal, TypedDict
 
 import docker
+from docker import DockerClient
+from docker.errors import DockerException
+from docker.models.containers import Container
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(__name__)
 
-COMPOSE_FILE = Path(__file__).resolve().with_name("docker.compose.yml")
-COMPOSE_PROJECT = "fresh-ai-tts"
+COMPOSE_FILE: Path = Path(__file__).resolve().with_name("docker.compose.yml")
+COMPOSE_PROJECT: str = "fresh-ai-tts"
+
+DockerReason = Literal[
+    "ready",
+    "cli_missing",
+    "not_installed",
+    "compose_missing",
+    "not_running",
+    "permission",
+    "error",
+]
+
+
+class DockerStatus(TypedDict):
+    """Result of DockerManager.check_docker."""
+
+    sdk_installed: bool
+    cli_installed: bool
+    compose_installed: bool
+    engine_running: bool
+    desktop_installed: bool
+    desktop_path: str | None
+    ready: bool
+    reason: DockerReason
+    error: str | None
+    compose_version: str | None
+    docker_path: str | None
+
+
+class _ServiceStatusBase(TypedDict):
+    available: bool
+    installed: bool
+    state: str
+    health: str | None
+
+
+class ServiceStatus(_ServiceStatusBase, total=False):
+    """Result of DockerManager.get_service_status; detail keys exist only for installed containers."""
+
+    container_id: str | None
+    name: str | None
+    exit_code: int | None
+    error: str | None
 
 
 class DockerManager:
     """Start Compose services and inspect their containers using Docker labels."""
 
-    def __init__(self, compose_file=COMPOSE_FILE, project_name=COMPOSE_PROJECT,
-                 compose_environment=None, client=None):
-        self.compose_file = Path(compose_file)
-        self.project_name = project_name
-        self.compose_environment = dict(compose_environment or {})
-        self._client = client
-        self._owns_client = client is None
-        self.last_error = None
+    def __init__(
+        self,
+        compose_file: str | Path = COMPOSE_FILE,
+        project_name: str = COMPOSE_PROJECT,
+        compose_environment: Mapping[str, str] | None = None,
+        client: DockerClient | None = None,
+    ) -> None:
+        self.compose_file: Path = Path(compose_file)
+        self.project_name: str = project_name
+        self.compose_environment: dict[str, str] = dict(compose_environment or {})
+        self._client: DockerClient | None = client
+        self._owns_client: bool = client is None
+        self.last_error: str | None = None
 
-    def _get_client(self, log_errors=True):
+    def _get_client(self, log_errors: bool = True) -> DockerClient | None:
         try:
             if self._client is None:
                 self._client = docker.from_env(timeout=5)
             self._client.ping()
             self.last_error = None
             return self._client
-        except docker.errors.DockerException as error:
+        except DockerException as error:
             if log_errors:
                 logger.warning("Docker Engine unavailable: %s", error)
             self.last_error = str(error)
@@ -43,11 +95,11 @@ class DockerManager:
             self._client = None
             return None
 
-    def is_engine_running(self, quiet=False):
+    def is_engine_running(self, quiet: bool = False) -> bool:
         """Return True when the Docker API responds to a ping."""
         return self._get_client(log_errors=not quiet) is not None
 
-    def _docker_cli_path(self):
+    def _docker_cli_path(self) -> Path | None:
         """Return the docker CLI path, including a Docker Desktop fallback."""
         docker_cli = shutil.which("docker")
         if docker_cli:
@@ -60,7 +112,7 @@ class DockerManager:
                 return candidate
         return None
 
-    def _compose_status(self, docker_cli):
+    def _compose_status(self, docker_cli: str) -> tuple[bool, str | None, str | None]:
         """Return (available, version, error) for the Compose v2 plugin."""
         try:
             result = subprocess.run(
@@ -80,12 +132,12 @@ class DockerManager:
         return False, None, error
 
     @staticmethod
-    def _docker_desktop_path(docker_cli=None):
+    def _docker_desktop_path(docker_cli: str | Path | None = None) -> Path | None:
         """Return the Docker Desktop executable path when it is installed."""
         if os.name != "nt":
             return None
 
-        candidates = []
+        candidates: list[Path] = []
         program_files = os.environ.get("ProgramFiles")
         if program_files:
             candidates.append(Path(program_files) / "Docker" / "Docker" / "Docker Desktop.exe")
@@ -104,7 +156,7 @@ class DockerManager:
         return None
 
     @staticmethod
-    def _classify_engine_error(error):
+    def _classify_engine_error(error: str | None) -> Literal["not_running", "permission", "error"]:
         text = (error or "").lower()
         if any(marker in text for marker in (
             "cannot connect",
@@ -120,7 +172,7 @@ class DockerManager:
             return "permission"
         return "error"
 
-    def check_docker(self):
+    def check_docker(self) -> DockerStatus:
         """Report whether Docker, Compose, and the engine are usable."""
         docker_cli = self._docker_cli_path()
         docker_cli_text = str(docker_cli) if docker_cli else None
@@ -130,6 +182,7 @@ class DockerManager:
         engine_running = self.is_engine_running()
         desktop_path = self._docker_desktop_path(docker_cli_text)
 
+        reason: DockerReason
         if docker_cli is None:
             reason = "cli_missing" if desktop_path is not None else "not_installed"
         elif not engine_running:
@@ -153,7 +206,7 @@ class DockerManager:
             "docker_path": docker_cli_text,
         }
 
-    def describe_status(self, status=None):
+    def describe_status(self, status: DockerStatus | None = None) -> str:
         """Return an actionable explanation for a check_docker result."""
         status = status or self.check_docker()
         reason = status["reason"]
@@ -182,7 +235,7 @@ class DockerManager:
             return "Docker Engine denied access. Check Docker Desktop permissions or your docker group membership."
         return f"Docker Engine could not be reached: {status['error'] or 'unknown error'}"
 
-    def start_docker_desktop(self, timeout=120, poll_interval=2):
+    def start_docker_desktop(self, timeout: float = 120, poll_interval: float = 2) -> bool:
         """Launch Docker Desktop on Windows and wait for the engine to respond."""
         desktop_path = self._docker_desktop_path(self._docker_cli_path())
         if desktop_path is None:
@@ -206,7 +259,7 @@ class DockerManager:
         logger.error("Docker Desktop did not become ready within %s seconds", timeout)
         return False
 
-    def _get_service_container(self, client, service_name):
+    def _get_service_container(self, client: DockerClient, service_name: str) -> Container | None:
         containers = client.containers.list(
             all=True,
             filters={
@@ -220,7 +273,7 @@ class DockerManager:
             return None
         return next((item for item in containers if item.status == "running"), containers[0])
 
-    def get_service_status(self, service_name):
+    def get_service_status(self, service_name: str) -> ServiceStatus:
         """Return Docker availability and state for one Compose service."""
         client = self._get_client()
         if client is None:
@@ -232,7 +285,7 @@ class DockerManager:
                 return {"available": True, "installed": False, "state": "missing", "health": None}
 
             container.reload()
-            state = container.attrs.get("State", {})
+            state: Mapping[str, Any] = container.attrs.get("State", {})
             return {
                 "available": True,
                 "installed": True,
@@ -243,11 +296,11 @@ class DockerManager:
                 "exit_code": state.get("ExitCode"),
                 "error": state.get("Error") or None,
             }
-        except docker.errors.DockerException as error:
+        except DockerException as error:
             logger.warning("Failed to inspect Compose service %s: %s", service_name, error)
             return {"available": False, "installed": False, "state": "unavailable", "health": None}
 
-    def get_service_logs(self, service_name, tail=100):
+    def get_service_logs(self, service_name: str, tail: int = 100) -> str | None:
         """Return recent logs for a service container, or None if unavailable."""
         client = self._get_client()
         if client is None:
@@ -258,11 +311,11 @@ class DockerManager:
             if container is None:
                 return None
             return container.logs(tail=tail, timestamps=True).decode("utf-8", errors="replace")
-        except docker.errors.DockerException as error:
+        except DockerException as error:
             logger.warning("Failed to read logs for Compose service %s: %s", service_name, error)
             return None
 
-    def _run_compose(self, *arguments, timeout=600):
+    def _run_compose(self, *arguments: str, timeout: float = 600) -> bool:
         if not self.compose_file.is_file():
             logger.error("Docker Compose file not found: %s", self.compose_file)
             return False
@@ -305,25 +358,25 @@ class DockerManager:
             logger.info("%s", output)
         return True
 
-    def install_service(self, service_name, timeout=600):
+    def install_service(self, service_name: str, timeout: float = 600) -> bool:
         """Pull an image and start the named Compose service."""
         return self._run_compose("pull", service_name, timeout=timeout) and self._run_compose(
             "up", "-d", service_name, timeout=timeout
         )
 
-    def start_service(self, service_name):
+    def start_service(self, service_name: str) -> bool:
         """Start or create the named Compose service without pulling its image."""
         return self._run_compose("up", "-d", service_name)
 
-    def stop_service(self, service_name):
+    def stop_service(self, service_name: str) -> bool:
         """Stop the named Compose service without removing its container."""
         return self._run_compose("stop", service_name)
 
-    def restart_service(self, service_name):
+    def restart_service(self, service_name: str) -> bool:
         """Restart the named Compose service without pulling its image."""
         return self._run_compose("restart", service_name)
 
-    def wait_for_service(self, service_name, timeout=60, poll_interval=1):
+    def wait_for_service(self, service_name: str, timeout: float = 60, poll_interval: float = 1) -> bool:
         """Wait until the service is running and its Docker healthcheck passes."""
         deadline = time.monotonic() + timeout
         while True:
@@ -346,7 +399,7 @@ class DockerManager:
                 return False
             time.sleep(poll_interval)
 
-    def ensure_service_running(self, service_name, timeout=60):
+    def ensure_service_running(self, service_name: str, timeout: float = 60) -> bool:
         """Start a service if needed and wait for it to become healthy."""
         status = self.get_service_status(service_name)
         if not status["available"]:
@@ -360,7 +413,7 @@ class DockerManager:
 
         return self.wait_for_service(service_name, timeout=timeout)
 
-    def close(self):
+    def close(self) -> None:
         """Close the SDK client when this manager created it."""
         if self._client is not None and self._owns_client:
             self._client.close()

@@ -2,6 +2,30 @@
     "version": "2.0.0",
     "tasks": [
         {
+            "label": "Python: type check",
+            "detail": "Check all project Python modules using the shared Pylance/Pyright configuration",
+            "type": "shell",
+            "command": "uvx",
+            "args": ["pyright"],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "group": "test",
+            "problemMatcher": {
+                "owner": "pyright",
+                "source": "Pyright",
+                "fileLocation": "absolute",
+                "pattern": {
+                    "regexp": "^\\s*(.+):(\\d+):(\\d+) - (error|warning): (.*)$",
+                    "file": 1,
+                    "line": 2,
+                    "column": 3,
+                    "severity": 4,
+                    "message": 5
+                }
+            }
+        },
+        {
             "label": "uv: sync",
             "detail": "uv sync --inexact (updates .venv from uv.lock, keeps extra packages)",
             "type": "shell",

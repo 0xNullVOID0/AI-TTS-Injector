@@ -12,7 +12,7 @@ lookup_cache = config.lookup_cache
 
 
 @profiler.time_profile
-def clean_text(text):
+def clean_text(text: str) -> str:
     # replace curly/smart apostrophes with standard ones
     text = text.replace("’", "'").replace("‘", "'")
 
@@ -23,7 +23,7 @@ def clean_text(text):
 
 
 @profiler.time_profile
-def fix_ocr(text):
+def fix_ocr(text: str) -> str:
         # TODO fix bug, can enter here with empty string and then it will return empty string and will crash, but error happens before here then. see CRASH_LOG_2
     # ocr often mistakes . for : and , for ; messing up speed of talking and pauses
     
@@ -68,7 +68,7 @@ def fix_ocr(text):
 
 
 @profiler.time_profile
-def process_ocr(text):
+def process_ocr(text: str) -> str:
     # TODO combine all text processing and only perform appropiate text for tts models which require it, dont do it for tts models which can actually properly pronounce such "speech"
     text = fix_ocr(text)
     print(f"cleaned text: {text}")

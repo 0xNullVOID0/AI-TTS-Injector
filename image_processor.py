@@ -1,7 +1,10 @@
 import os
 import time
+from typing import cast
 
 import cv2
+import numpy as np
+from numpy.typing import NDArray
 
 from config_handler import config
 from profiler import profiler
@@ -9,7 +12,7 @@ from profiler import profiler
 
 # Downscales images for more accurate OCR due to font sizes and such
 @profiler.time_profile
-def downscale(image):
+def downscale(image: NDArray[np.uint8]) -> NDArray[np.uint8]:
     return image;
     # TODO decide when downscale or not, add disable option to GUI popup and disable by default? or no? it breaks here for the browser for some reason, text is miniscule unreadable
     # image = image.copy()
@@ -50,7 +53,7 @@ def downscale(image):
 
 # Strip all color to remove image noise and conflicting backgrounds
 @profiler.time_profile
-def convert_to_black_and_white(image):
+def convert_to_black_and_white(image: NDArray[np.uint8]) -> NDArray[np.uint8]:
     # image = image.copy()
     # convert to grayscale
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
@@ -67,10 +70,10 @@ def convert_to_black_and_white(image):
     # img_rgb.is_rgb = True
     # setattr(img_rgb, 'is_rgb', True)
 
-    return img_rgb
+    return cast(NDArray[np.uint8], img_rgb)
 
 @profiler.time_profile
-def process_image(image):
+def process_image(image: NDArray[np.uint8]) -> NDArray[np.uint8]:
     image = downscale(image)
     # image = convert_to_black_and_white(image)
     return image

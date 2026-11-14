@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import tkinter as tk
 from tkinter import ttk
 import threading
@@ -6,8 +8,8 @@ from config_handler import config
 
 
 class LiveControlPanel:
-    def __init__(self):
-        self.root = None
+    def __init__(self) -> None:
+        self.root: tk.Tk | None = None
         self.is_open = False
         self.drag_start_x = 0
         self.drag_start_y = 0
@@ -16,7 +18,7 @@ class LiveControlPanel:
         self.toggle = False
         self.keybind = "shift+home" # TODO set from config and even change/update from within this thing
 
-    def build_ui(self):
+    def build_ui(self) -> None:
         self.root = tk.Tk()
         self.root.title(self.name)
 
@@ -186,24 +188,31 @@ class LiveControlPanel:
         # hide popup window until popup hotkey pressed
         self.root.withdraw()
 
-    def show(self):
+    def show(self) -> None:
+        root = self.root
+        if root is None:
+            return
         if not self.is_open:
             self.is_open = True
-            self.root.after(0, self._safe_show)
+            root.after(0, self._safe_show)
         else:
-            self.root.after(0, lambda: (self.root.lift(), self.root.focus_force()))
+            root.after(0, lambda: (root.lift(), root.focus_force()))
 
             # toggle close
             if self.is_open:
                 self.close()
 
-    def _safe_show(self):
+    def _safe_show(self) -> None:
+        if self.root is None:
+            return
         self.refresh_testing_button_view()
         self.root.deiconify()
         self.root.lift()
         self.root.focus_force()
 
-    def on_slider_ui_update(self, key, val, target_str_var, tracking_entry):
+    def on_slider_ui_update(self, key: str, val: str, target_str_var: tk.StringVar, tracking_entry: tk.Entry) -> None:
+        if self.root is None:
+            return
 
         # TODO only update on slider finish drag? instead of every frame
 
@@ -215,7 +224,9 @@ class LiveControlPanel:
             # TODO make live updating saved settings/config optional or ask to confirm or revert it to original at close?, easy back to default or original settings button
             config.update(key.upper(), float_val)
 
-    def on_text_entry_commit(self, key, tracking_str_var, slider_widget, bounds):
+    def on_text_entry_commit(self, key: str, tracking_str_var: tk.StringVar, slider_widget: tk.Scale, bounds: tuple[float, float]) -> None:
+        if self.root is None:
+            return
         try:
             raw_val = float(tracking_str_var.get())
             clamped_val = max(bounds[0], min(raw_val, bounds[1]))
@@ -224,11 +235,11 @@ class LiveControlPanel:
             slider_widget.set(clamped_val)
             config.update(key.upper(), clamped_val)
         except ValueError:
-            current_stable_value = float(config.get(key))
+            current_stable_value = float(getattr(config, key))
             tracking_str_var.set(f"{current_stable_value:.2f}")
         self.root.focus_set()
 
-    def on_ui_toggle_press(self, key):
+    def on_ui_toggle_press(self, key: str) -> None:
         # no need to store such values in json
         # current_state = bool(config.get("running"))
         # new_state = not current_state
@@ -243,7 +254,7 @@ class LiveControlPanel:
         elif key == "autoplay":
             self.refresh_autoplay_button_view()
 
-    def refresh_running_button_view(self):
+    def refresh_running_button_view(self) -> None:
         if self.style is None:
             return
 
@@ -255,7 +266,7 @@ class LiveControlPanel:
             self.btn_running_toggle.config(text="STOPPED / INACTIVE")
             self.style.configure("Running.TButton", background="#c62828", foreground="#ffffff")
 
-    def refresh_autoplay_button_view(self):
+    def refresh_autoplay_button_view(self) -> None:
         if self.style is None:
             return
 
@@ -293,35 +304,41 @@ class LiveControlPanel:
             self.style.configure("Testing.TButton", background="#4a4a5a", foreground="#ffffff")
 
     # --- Frame Windows Mechanics ---
-    def start_window_drag(self, event):
+    def start_window_drag(self, event: tk.Event[tk.Misc]) -> None:
         self.drag_start_x = event.x
         self.drag_start_y = event.y
 
-    def execute_window_drag(self, event):
+    def execute_window_drag(self, event: tk.Event[tk.Misc]) -> None:
+        if self.root is None:
+            return
         x = self.root.winfo_x() + (event.x - self.drag_start_x)
         y = self.root.winfo_y() + (event.y - self.drag_start_y)
         self.root.geometry(f"+{x}+{y}")
 
-    def start_resize_drag(self, event):
+    def start_resize_drag(self, event: tk.Event[tk.Misc]) -> None:
+        if self.root is None:
+            return
         self.resize_start_width = self.root.winfo_width()
         self.resize_start_height = self.root.winfo_height()
         self.resize_mouse_x = event.x_root
         self.resize_mouse_y = event.y_root
 
-    def execute_resize_drag(self, event):
+    def execute_resize_drag(self, event: tk.Event[tk.Misc]) -> None:
+        if self.root is None:
+            return
         delta_w = event.x_root - self.resize_mouse_x
         delta_h = event.y_root - self.resize_mouse_y
         new_w = max(self.root.minsize()[0], self.resize_start_width + delta_w)
         new_h = max(self.root.minsize()[1], self.resize_start_height + delta_h)
         self.root.geometry(f"{new_w}x{new_h}+{self.root.winfo_x()}+{self.root.winfo_y()}")
 
-    def close(self):
+    def close(self) -> None:
         if self.root:
             # hide instead of closing/killing it
             self.root.withdraw()
         self.is_open = False
 
-def set_popup():
+def set_popup() -> LiveControlPanel:
     # build panel, set its keybind and return it to main thread so it owns the TK mainloop 
     panel_manager = LiveControlPanel()
     panel_manager.build_ui()

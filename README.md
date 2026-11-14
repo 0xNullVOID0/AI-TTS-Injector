@@ -173,13 +173,23 @@ Hotkeys can be overridden in the `KEYBINDS` object in the settings GUI or `confi
 
 ## Development and Tests
 
-Run Pyright with:
+VS Code recommends the Python and Pylance extensions in `.vscode/extensions.json`.
+Run `uv sync` to create the workspace's `.venv`, then select that environment with
+`Python: Select Interpreter` if VS Code already has another interpreter selected.
+Pylance checks all project Python modules in workspace mode using the basic type
+checking settings in `pyproject.toml`, including the Windows target platform.
+Function parameters and return values are annotated, and missing parameter types
+are reported as errors. The profiling decorator preserves wrapped signatures for
+Pylance completion and call checking.
+
+Run the same checks from the terminal with:
 
 ```powershell
 uvx pyright
 ```
 
-Pyright currently checks `audio_player.py` and `voice_engine.py` while type coverage is expanded incrementally.
+The `Python: type check` VS Code task runs this command as well. Keep shared
+analysis settings in `[tool.pyright]` so editor and command-line checks agree.
 
 ## Project Layout
 

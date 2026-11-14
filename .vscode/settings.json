@@ -5,9 +5,7 @@
     "terminal.integrated.env.windows": {
         "UV_PROJECT_ENVIRONMENT": "${workspaceFolder}/.venv"
     },
-    "python.analysis.extraPaths": [
-        "${workspaceFolder}"
-    ],
-    "python.analysis.typeCheckingMode": "basic",
+    "python.languageServer": "Pylance",
+    "python.analysis.diagnosticMode": "workspace",
     "python.analysis.inlayHints.callArgumentNames": "all"
 }

@@ -3,11 +3,16 @@ import inspect
 import logging
 import time
 from functools import wraps
+from collections.abc import Callable, Mapping, Sequence
+from typing import ParamSpec, TypeVar, overload
+
+P = ParamSpec("P")
+R = TypeVar("R")
 
 # TODO thread info
 
 class _Profiler(object):
-    def __init__(self):
+    def __init__(self) -> None:
         self.logger = logging.getLogger("profiler")
         self.logger.setLevel(logging.INFO)
 
@@ -21,7 +26,17 @@ class _Profiler(object):
 
     # Decorator wrapper function for performance profiling, finding bottlenecks and logging execute and response times
     # logs the arguments of each call automatically, so the ms values can be compared per call
-    def time_profile(self, func=None, *, max_arg_len=310):
+    @overload
+    def time_profile(self, func: Callable[P, R], *, max_arg_len: int = 310) -> Callable[P, R]: ...
+
+    @overload
+    def time_profile(
+        self, func: None = None, *, max_arg_len: int = 310
+    ) -> Callable[[Callable[P, R]], Callable[P, R]]: ...
+
+    def time_profile(
+        self, func: Callable[P, R] | None = None, *, max_arg_len: int = 310
+    ) -> Callable[P, R] | Callable[[Callable[P, R]], Callable[P, R]]:
         if func is None:
             return lambda f: self.time_profile(f, max_arg_len=max_arg_len)
 
@@ -33,7 +48,7 @@ class _Profiler(object):
             names = names[1:]
 
         @wraps(func)
-        def wrapper(*args, **kwargs):
+        def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
             start_time = time.perf_counter()
 
             try:
@@ -53,7 +68,9 @@ class _Profiler(object):
         return wrapper
 
     @staticmethod
-    def _format_args(args, kwargs, names, max_len):
+    def _format_args(
+        args: Sequence[object], kwargs: Mapping[str, object], names: Sequence[str], max_len: int
+    ) -> str:
         parts = []
         for i, a in enumerate(args):
             try:
