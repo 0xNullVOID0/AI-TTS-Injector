@@ -1,35 +1,36 @@
 import threading
 import time
 
-import keyboard
-import keyboard as kb
-import win32api
-import win32con
-import win32gui
-
 from config_handler import config
-from window_handler import Window
 
 start_ocr_callback = None
+_worker = None
 
-# TODO add counters here
-
-def autoplay_loop(window):
+def autoplay_loop(window=None):
     print("autoplay loop started")
+    
     while config.autoplay:
-        if window:
-            if config.ocr:
-                window.send_background_click()
-
-                # TODO fix
-                if start_ocr_callback:
-                    start_ocr_callback(window)
-
-                time.sleep(config.autoplay_interval) # todo make customizable
-
-            if keyboard.is_pressed("home"):
-                window.send_background_key("right")
-
-
-            # TODO make autoplay interval dependant on text length for appropiate response time of every function, api whatever
+        current = config.target_window or window
+        
+        if current and config.ocr:
+            current.send_background_click(current)
+            if start_ocr_callback:
+                start_ocr_callback(current)
+        time.sleep(max(0.2, float(config.autoplay_interval or 1)))
+        
     print("autoplay loop stopped")
+
+
+def set_autoplay(enabled, window=None):
+    global _worker
+    config.autoplay = bool(enabled)
+    
+    if not enabled or (_worker and _worker.is_alive()):
+        return
+    
+    _worker = threading.Thread(target=autoplay_loop, args=(window,), daemon=True)
+    _worker.start()
+
+
+
+# TODO make autoplay interval dependant on text length for appropiate response time of every function, api whatever
