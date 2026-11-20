@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import ctypes
 import os
 import time
@@ -88,18 +90,14 @@ class Window:
             pprint(f"[Window] failed to calculate window center or click: {e}", Color.RED)
 
     # Triggers a keypress to the given window, optionally on the set interval.
-    def send_background_key(self, virtual_key, window=config.target_window, interval=config.interval): # TODO remove param var setting
+    def send_background_key(self, virtual_key, window=None, interval=None):
         if not self.hwnd:
             return
-        hwnd = self.hwnd
-        # if keyboard.is_pressed("home"):
+        window = window or config.target_window
+        interval = config.interval if interval is None else interval
 
         # get correct keycode belonging to key
         key_code = win32api.MapVirtualKey(virtual_key, 0)
-
-        # if right arrow
-        if key_code == win32con.VK_RIGHT and window == config.target_window:
-            hwnd = config.target_window
 
         # some game engines expect lparams
         # bit 24 must be set to 1 for keys like arrow keys and the ones above it
@@ -107,12 +105,12 @@ class Window:
         lparam_up = 1 | (key_code << 16) | (1 << 24) | (1 << 30) | (1 << 31)
 
         try:
-            # press key up and down
-            win32gui.PostMessage(hwnd, win32con.WM_KEYDOWN, virtual_key, lparam_down)
+            # press key down and up
+            win32gui.PostMessage(self.hwnd, win32con.WM_KEYDOWN, virtual_key, lparam_down)
             time.sleep(0.03)
-            win32gui.PostMessage(hwnd, win32con.WM_KEYUP, virtual_key, lparam_up)
+            win32gui.PostMessage(self.hwnd, win32con.WM_KEYUP, virtual_key, lparam_up)
 
-            print(f"[Window] Sent keypress to target window.")
+            print(f"[Window] Sent keypress to {window.title if window else 'target window'}.")
             time.sleep(interval)
 
         except KeyboardInterrupt:
@@ -130,7 +128,7 @@ class Window:
 
         return self.blacklisted
 
-    def is_target(self, target: str | None=None) -> bool:
+    def is_target(self, target: Window | None=None) -> bool:
         target = target if target is not None else config.target_window
         
         # if target is None: # TODO irrelevant?

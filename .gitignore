@@ -2,7 +2,9 @@
 /config.local.json
 /assets
 /saved_audio
+/window_captures
 *.log
 *.png
 *.wav
+*.pcm
 *.md
