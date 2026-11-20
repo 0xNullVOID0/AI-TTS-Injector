@@ -20,7 +20,7 @@ import win32con
 import ocr
 from config_handler import config
 from docker_manager import COMPOSE_FILE, COMPOSE_PROJECT, DockerManager
-from mkb_handler import mkb
+from mkb_handler import Action, mkb
 from profiler import profiler
 from queue_handler import q
 from snipping_selector import SnippingSelector
@@ -75,7 +75,7 @@ def capture_screen():
 
 # get the selected area from user
 @profiler.time_profile
-def select_portion(p=""):
+def select_portion(p: Action | None = None):
     # TODO what if no target window? also make snipping a window the new config.target_window?
     if config.target_window:
         print("select portion IF target window")
@@ -87,11 +87,11 @@ def select_portion(p=""):
             name_key, text_key = config.get_window_selection_keys(config.target_window_title)
 
             # save selected areas to config to prevent constant repetition
-            if p == "name":
+            if p is Action.NAME:
                 print(f"Selected name: {region}")
                 config.name_selector = region
                 config.update(name_key, region)
-            elif p == "text":
+            elif p is Action.TEXT:
                 config.text_selector = region
                 config.update(text_key, region)
             else:
@@ -102,9 +102,9 @@ def select_portion(p=""):
 
 # TODO refactor and move to mkb handler?
 @profiler.time_profile
-def on_trigger(p):
+def on_trigger(p: Action):
     print(f"Keybind pressed on_trigger: {p}")
-    if p == "set_target_window":
+    if p is Action.SET_TARGET_WINDOW:
         if config.active_window:
             title = config.active_window.title
             path = config.active_window.get_process_path()
@@ -124,28 +124,28 @@ def on_trigger(p):
 
             # # TODO fix update right away,
             # on_left_click()
-    elif p == "left":
+    elif p is Action.LEFT:
         # config.previous() # TODO going back like 5 audios, rewind functionality
         pass
-    elif p == "right":
+    elif p is Action.RIGHT:
         q.skip()
-    elif p == "down":
+    elif p is Action.DOWN:
         q.stop()
-    elif p == "up":
+    elif p is Action.UP:
         q.start()
-    elif p == "toggle_testing":
+    elif p is Action.TESTING:
         with config.testing_lock:
             config.testing = not config.testing
             config.tested = False
             testing = config.testing
         print(f"Testing mode: {'ON' if testing else 'OFF'}")
-    elif p == "start_ocr":
+    elif p is Action.START_OCR:
         start_ocr()
 
-    elif p == "disable_ocr":
+    elif p is Action.DISABLE_OCR:
         # TODO can crash here
         q.disable_ocr()
-    elif p == "name" or p == "text":
+    elif p is Action.NAME or p is Action.TEXT:
         select_portion(p)
     else:
         print(f"ELSE KEYBIND: {p}")
