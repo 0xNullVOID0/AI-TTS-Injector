@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import threading
 import time
 from ctypes import wintypes
 
@@ -17,18 +18,18 @@ import win32process
 
 import ocr
 from config_handler import config
+from helpers import Color, pprint
 from profiler import profiler
 
 
 
-EVENT_WINDOW_FOCUS_CHANGED = win32con.EVENT_OBJECT_FOCUS     # The ID for "Window Focus Changed" in Windows API https://learn.microsoft.com/en-us/windows/win32/winauto/event-constants
-EVENT_SYSTEM_FOREGROUND = win32con.EVENT_SYSTEM_FOREGROUND   # The Windows constant for focus change
+EVENT_WINDOW_FOCUS_CHANGED: int = win32con.EVENT_OBJECT_FOCUS     # The ID for "Window Focus Changed" in Windows API https://learn.microsoft.com/en-us/windows/win32/winauto/event-constants
+EVENT_SYSTEM_FOREGROUND: int = win32con.EVENT_SYSTEM_FOREGROUND   # The Windows constant for focus change
 
 
 # TODO move all to window_handler?
 # Load the Windows DLL for SetWinEventHook
 user32 = ctypes.windll.user32
-hook = None
 
 # Define the callback types for SetWinEventHook
 WinEventProcess = ctypes.WINFUNCTYPE(
@@ -43,36 +44,88 @@ WinEventProcess = ctypes.WINFUNCTYPE(
 )
 
 
+# mss objects are thread-affine, so a single shared instance is guarded by a
+# lock (captures can come from the main GUI thread and the autoplay worker).
+_sct: mss.MSS | None = None
+_sct_lock = threading.Lock()
+
+
+def _grab_screenshot(region: tuple[int, int, int, int] | dict[str, int]) -> mss.ScreenShot:
+    global _sct
+    with _sct_lock:
+        if _sct is None:
+            _sct = mss.MSS()
+        return _sct.grab(region)
+
+
+# TODO yeah a proper class and objects for it is way better
+
+# Encapsulate hook state
+class WindowEventHook:
+    """Owns the SetWinEventHook lifecycle so the callback stays referenced
+    (ctypes will crash if the WinEventProcess object is GC'd while hooked)."""
+
+    def __init__(self) -> None:
+        # Register the full range of window-switch events, not just one:
+        # SetWinEventHook fires the callback for every event id between
+        # minEvent and maxEvent, so start at EVENT_SYSTEM_FOREGROUND to
+        # catch both FOREGROUND (process switch) and OBJECT_FOCUS (control
+        # focus) switches.
+        # Keep a strong reference to the callback for the hook's lifetime
+        self._callback: WinEventProcess | None = WinEventProcess(Window.on_focus_change)
+        self._handle: int = user32.SetWinEventHook(
+            EVENT_SYSTEM_FOREGROUND, EVENT_WINDOW_FOCUS_CHANGED, 0,
+            self._callback, 0, 0,
+            win32con.WINEVENT_OUTOFCONTEXT
+        )
+
+    @property
+    def handle(self) -> int:
+        return self._handle
+
+    def close(self) -> None:
+        if self._handle:
+            user32.UnhookWinEvent(self._handle)
+            self._handle = None
+        self._callback = None
+
+
 # TODO seperate class for addition to window, with its snipping selections? better class, object stuff for name and text selector instead of current messy setup. per window title, process, exe or whatever, needs to be very modular, granular, with many possible selections, temp ones, customizable, saving presets and whatever
 
 class Window:
-    def __init__(self, hwnd):
-        self.hwnd = hwnd
-        self.title = win32gui.GetWindowText(hwnd)
-        self.pid = None
-        self.path = self.get_process_path()
-        self._is_target = False
-        self.blacklisted = False
+    def __init__(self, hwnd: int) -> None:
+        self.hwnd: int = hwnd
+        self.title: str = win32gui.GetWindowText(hwnd)
+        self.pid: int | None = None
+        self.path: str | None = self.get_process_path()
+        self._is_target: bool = False
+        self.blacklisted: bool = False
         self.is_blacklisted()
         # print(f'Initialized {self}')
 
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return (f"[Window] {self.title}\nPID: {self.pid} Blacklisted: {self.blacklisted}\n"
                 f"Path: {self.path}")
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Window) and self.hwnd == other.hwnd
+
+    def __hash__(self) -> int:
+        return hash(self.hwnd)
 
 
 # TODO typehints
 # TODO getattr vs normal direct calling afwegingen  "Het grote verschil zit in veiligheid en foutafhandeling (fail-fast vs. silent fallback)." "getattr gebruik je eigenlijk alleen bij plugins, externe API's of dynamische objecten waarvan je vooraf niet zeker weet welke velden ze gaan bevatten."
 
-    def send_background_click(self, window=None, interval=None):
+    def send_background_click(self, window: Window | None = None) -> None:
+        """Post a left click at the window's center. None = config.target_window."""
         window = window or config.target_window
-        interval = interval if interval is not None else config.interval
-        
-        if window is None:
-            pprint(f"[Window] failed to calculate window center or click: UNDEFINED WINDOW", color=Color.RED)
+
+        if window is None or not window.hwnd:
+            pprint("[Window] failed to calculate window center or click: UNDEFINED WINDOW", color=Color.RED)
             return
-        
+
         try:
             # get relative window size and calc coords
             width, height = window.get_dimensions()
@@ -89,12 +142,11 @@ class Window:
         except Exception as e:
             pprint(f"[Window] failed to calculate window center or click: {e}", Color.RED)
 
-    # Triggers a keypress to the given window, optionally on the set interval.
-    def send_background_key(self, virtual_key, window=None, interval=None):
+    # Posts a keypress to this window. Caller owns pacing.
+    def send_background_key(self, virtual_key: int) -> None:
+        """Post a key-down/key-up pair to self.hwnd."""
         if not self.hwnd:
             return
-        window = window or config.target_window
-        interval = config.interval if interval is None else interval
 
         # get correct keycode belonging to key
         key_code = win32api.MapVirtualKey(virtual_key, 0)
@@ -110,13 +162,12 @@ class Window:
             time.sleep(0.03)
             win32gui.PostMessage(self.hwnd, win32con.WM_KEYUP, virtual_key, lparam_up)
 
-            print(f"[Window] Sent keypress to {window.title if window else 'target window'}.")
-            time.sleep(interval)
+            print(f"[Window] Sent keypress to {self.title}.")
 
         except KeyboardInterrupt:
-            print("\n[Window] Interval loop stopped.")
+            print("\n[Window] Keypress interrupted.")
 
-    def is_blacklisted(self):
+    def is_blacklisted(self) -> bool:
         if self.blacklisted: # prevent redundant blacklist checks
             return True
 
@@ -128,9 +179,9 @@ class Window:
 
         return self.blacklisted
 
-    def is_target(self, target: Window | None=None) -> bool:
+    def is_target(self, target: Window | None = None) -> bool:
         target = target if target is not None else config.target_window
-        
+
         # if target is None: # TODO irrelevant?
         #     return False
         
@@ -150,7 +201,7 @@ class Window:
         # TODO move this to setters/getters and or just store paths at pathlib.Path?
         # Normalize paths to handle slash mismatches (e.g., / vs \), filter empty path strings too
         normalized_target = os.path.normpath(config.target_window_path) if config.target_window_path else None
-        normalized_targets = [os.path.normpath(target) for target in config.target_list if target]
+        normalized_targets = [os.path.normpath(configured) for configured in config.target_list if configured]
 
         print(f"normalized path: {normalized_path}")
         print(f"normalized targets: {normalized_target}")
@@ -174,10 +225,10 @@ class Window:
         # if config.target_window_title == self.title and config.target_window_path == self.path:
         return self._is_target
 
-    def get_bounds(self):
+    def get_bounds(self) -> tuple[int, int, int, int]:
         return win32gui.GetWindowRect(self.hwnd)
 
-    def get_dimensions(self):
+    def get_dimensions(self) -> tuple[int, int]:
         rect = self.get_bounds()
         # calculate width and height using relative screen coords
         width = rect[2] - rect[0]
@@ -185,7 +236,7 @@ class Window:
         print(f'[Window] dimensions: width={width}, height={height}')
         return width, height
 
-    def get_capture_region(self):
+    def get_capture_region(self) -> dict[str, int]:
         rect = self.get_bounds()
         width, height = self.get_dimensions()
 
@@ -199,56 +250,36 @@ class Window:
         print(f'[Window] region: {region}')
         return region
 
-    def capture_area(self, x, y, width, height):
-        rect = self.get_bounds()
+    def _grab(self, region: tuple[int, int, int, int] | dict[str, int]) -> np.ndarray | None:
+        try:
+            image = _grab_screenshot(region)
+            print(f"[Window] capture: {image}")
 
-        with mss.MSS() as sct:
-            try:
-                image = sct.grab((x, y, width, height))
+            image = np.array(image)
 
-                
-                print(f"[Window] capture: {image}")
+            # save images for debugging
+            if config.debug and not config.duplicate:
+                timestamp = time.strftime("%Y%m%d-%H%M%S")
+                cv2.imwrite(f"{config.window_captures_folder}/window_{self.title}_{timestamp}.png", image)
 
-                # image = OCRImage(image)
-                image = np.array(image)
+            return image
+        except Exception as e:
+            print(f"[Window] ERROR: Failed to grab window boundaries: {e}.")
 
-                # save images for debugging
-                if config.debug and not config.duplicate:
-                    timestamp = time.strftime("%Y%m%d-%H%M%S")
-                    cv2.imwrite(f"{config.window_captures_folder}/window_{self.title}_{timestamp}.png", image)
-
-                # img_array = process_image(img_array)
-                return image
-            except Exception as e:
-                print(f"[Window] ERROR: Failed to grab window boundaries: {e}.")
+    def capture_area(self, x: int, y: int, width: int, height: int) -> np.ndarray | None:
+        return self._grab((x, y, width, height))
 
     @staticmethod
-    def get_foreground_window():
+    def get_foreground_window() -> int:
         return ctypes.windll.user32.GetForegroundWindow()
 
     @profiler.time_profile
-    def capture(self):
-        with mss.MSS() as sct:
-            try:
-                image = sct.grab(self.get_capture_region())
-                print(f"[Window] capture: {image}")
-
-                # image = OCRImage(image)
-                image = np.array(image)
-
-                # save images for debugging
-                if config.debug and not config.duplicate:
-                    timestamp = time.strftime("%Y%m%d-%H%M%S")
-                    cv2.imwrite(f"{config.window_captures_folder}/window_{self.title}_{timestamp}.png", image)
-
-                # img_array = process_image(img_array)
-                return image
-            except Exception as e:
-                print(f"[Window] ERROR: Failed to grab window boundaries: {e}.")
+    def capture(self) -> np.ndarray | None:
+        return self._grab(self.get_capture_region())
 
     # use process path instead of window name for more reliability
     @profiler.time_profile
-    def get_process_path(self):
+    def get_process_path(self) -> str | None:
         handle = None
         try:
             # use PID and handle to get process path
@@ -273,7 +304,15 @@ class Window:
     # Gets called when focused window changes
     @staticmethod
     @profiler.time_profile
-    def on_focus_change(win_event_hook, event, hwnd, id_object, id_child, event_thread, event_time):
+    def on_focus_change(
+        win_event_hook: int | None,
+        event: int,
+        hwnd: int,
+        id_object: int,
+        id_child: int,
+        event_thread: int,
+        event_time: int,
+    ) -> None:
         # set active window so its globally available
         config.active_window = Window(hwnd)
         pprint(f"[Window] FOCUS CHANGED\n{config.active_window}")

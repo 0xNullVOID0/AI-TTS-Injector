@@ -25,7 +25,7 @@ from profiler import profiler
 from queue_handler import q
 from snipping_selector import SnippingSelector
 from startup_checks import ensure_backend_ready
-from window_handler import Window, user32, WinEventProcess, EVENT_WINDOW_FOCUS_CHANGED, EVENT_SYSTEM_FOREGROUND
+from window_handler import Window, EVENT_WINDOW_FOCUS_CHANGED, EVENT_SYSTEM_FOREGROUND, WindowEventHook
 from helpers import pprint, Color
 import popup_gui
 
@@ -54,10 +54,15 @@ atexit.register(docker_manager.close)
 # TODO performance and delay testing, find bottleknecks
 
 
+# module-level hook instance, set in run(), cleaned in cleanup()
+hook_instance: WindowEventHook | None = None
+
+
 @profiler.time_profile
 def cleanup():
-    user32.UnhookWinEvent(hook)
-    print("Hook removed cleanly.")
+    if hook_instance:
+        hook_instance.close()
+        print("Hook removed cleanly.")
 
 # TODO are they being unset cleanly?
 atexit.register(cleanup)
@@ -176,21 +181,15 @@ def on_left_click():
 
 @profiler.time_profile
 def run():
-    global hook
+    global hook_instance
 
     # os.makedirs(config.window_captures_folder, exist_ok=True) # create folder if doesn't exist already
     os.makedirs(f"{config.window_captures_folder}", exist_ok=True) # create folder if doesn't exist already
 
-    process = WinEventProcess(Window.on_focus_change)
-
     # use the window event hook from user32.dll
-    hook = user32.SetWinEventHook(
-        EVENT_WINDOW_FOCUS_CHANGED, EVENT_WINDOW_FOCUS_CHANGED, 0,
-        process, 0, 0,
-        win32con.WINEVENT_OUTOFCONTEXT
-    )
+    hook_instance = WindowEventHook()
 
-    if not hook:
+    if not hook_instance.handle:
         print("Failed to set hook")
         return
 

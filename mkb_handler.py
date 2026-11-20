@@ -10,6 +10,7 @@ from typing import NamedTuple
 import mouse
 import keyboard as kb
 import win32api
+import win32con
 
 from autoplay import autoplay_loop
 from config_handler import config
@@ -102,7 +103,7 @@ class _MkbHandler:
                         autoplay_worker.start()
                 elif config.auto_keypress:
                     if config.target_window:
-                        window.send_background_key("right", config.target_window)
+                        window.send_background_key(win32con.VK_RIGHT)
 
 
             elif not autoplay_key_toggled:
