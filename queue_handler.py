@@ -26,6 +26,13 @@ class _QueueHandler():
         # set global events for easy start/stop
         self.download_stop_event = threading.Event()
         self.ocr_worker_stop_event = threading.Event()
+        
+        self.paused = threading.Event()
+        self.played = []
+        self.history_pos = -1
+        self._from_history = False
+        self.current_path = None
+        self.interrupt_path = None
 
     @property
     def audio_queue(self) -> queue.Queue[AudioClip]:
@@ -34,6 +41,10 @@ class _QueueHandler():
     @property
     def audio_played_counter(self) -> int:
         return self.audio_player.played
+    
+    
+    # TODO pausing/stop/resume, but pause only audio player, downloading, ocr, whole pipeline? or what
+    # TODO replay previous audios, going back line by line or just audio per audio file and or timestamps within audio. a cache of X MB or hwatever X files, 
 
 
     # call resume instead?
@@ -238,3 +249,5 @@ class _QueueHandler():
 
 # init global singleton instance
 q = _QueueHandler()
+# config.ocr = True
+# q.start()

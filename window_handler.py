@@ -18,6 +18,7 @@ from config_handler import config
 from profiler import profiler
 
 
+
 EVENT_WINDOW_FOCUS_CHANGED = win32con.EVENT_OBJECT_FOCUS     # The ID for "Window Focus Changed" in Windows API https://learn.microsoft.com/en-us/windows/win32/winauto/event-constants
 EVENT_SYSTEM_FOREGROUND = win32con.EVENT_SYSTEM_FOREGROUND   # The Windows constant for focus change
 
@@ -40,6 +41,8 @@ WinEventProcess = ctypes.WINFUNCTYPE(
 )
 
 
+# TODO seperate class for addition to window, with its snipping selections? better class, object stuff for name and text selector instead of current messy setup. per window title, process, exe or whatever, needs to be very modular, granular, with many possible selections, temp ones, customizable, saving presets and whatever
+
 class Window:
     def __init__(self, hwnd):
         self.hwnd = hwnd
@@ -58,6 +61,7 @@ class Window:
 
 
 # TODO typehints
+# TODO getattr vs normal direct calling afwegingen  "Het grote verschil zit in veiligheid en foutafhandeling (fail-fast vs. silent fallback)." "getattr gebruik je eigenlijk alleen bij plugins, externe API's of dynamische objecten waarvan je vooraf niet zeker weet welke velden ze gaan bevatten."
 
     def send_background_click(self, window=None, interval=None):
         window = window or config.target_window
@@ -131,6 +135,8 @@ class Window:
         
         # if target is None: # TODO irrelevant?
         #     return False
+        
+        # TODO if browser or other program with many tabs or windows then force stricter clearance, window/tab title need to match too then 
         
         if self.is_blacklisted():
             return False
@@ -265,6 +271,7 @@ class Window:
             if handle: # cleanup opened handle of process to prevent handle leak
                 win32api.CloseHandle(handle)
 
+# TODO fix empty target window bug
     # Gets called when focused window changes
     @staticmethod
     @profiler.time_profile

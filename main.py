@@ -140,15 +140,7 @@ def on_trigger(p):
             testing = config.testing
         print(f"Testing mode: {'ON' if testing else 'OFF'}")
     elif p == "start_ocr":
-        with config.testing_lock:
-            config.tested = False
-        config.ocr = True
-
-        # TODO better location? check if right like this(audio, download set)
-        q.setDownloader()
-        q.setAudioPlayer()
-
-        q.start()
+        start_ocr()
 
     elif p == "disable_ocr":
         # TODO can crash here
@@ -157,6 +149,19 @@ def on_trigger(p):
         select_portion(p)
     else:
         print(f"ELSE KEYBIND: {p}")
+        
+# TODO fix improve
+def start_ocr():
+    with config.testing_lock:
+        config.tested = False
+    config.ocr = True
+
+    # TODO better location? check if right like this(audio, download set)
+    q.setDownloader()
+    q.setAudioPlayer()
+
+    q.start()
+
 
 @profiler.time_profile
 def on_left_click():
@@ -211,6 +216,7 @@ def run():
     # bind start/stop functions from queue handler to config
     config.on_start = q.start
     config.on_stop = q.stop
+    start_ocr()
 
     # TK's mainloop provides the thread's native message pump (required for Win32 hooks).
     # Using a recurring root.after callback to pump pythoncom messages and keep Ctrl+C responsive.

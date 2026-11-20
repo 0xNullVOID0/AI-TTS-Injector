@@ -22,6 +22,11 @@ reader = easyocr.Reader(['en'], gpu=True)
 ocr_counter = 0
 
 # TODO resize ocr image and other ocr pre and or post processing for more accurate scans
+# TODO turn into proper class
+
+should_send = False
+testing_limited = False
+
 
 @profiler.time_profile
 def send(text, voice):
@@ -35,8 +40,21 @@ def send(text, voice):
 
 @profiler.time_profile
 def start_processing(window):
+    global should_send, testing_limited
+    
     image = None
     voice = config.default_voice
+    
+    # TODO improve, do earleir, make cleaner
+    # prevent duplicate requests
+    # Testing mode permits one send per OCR start; otherwise dedupe exact text.
+
+
+    
+    if testing_limited:
+        pprint(f"TESTING LIMIT REACHED, SKIPPING 1", Color.ERROR)
+        config.duplicate = True
+        return
 
     # TODO STORE IMAGE FIRST INSTEAD OF JUST RAW DATA before processing with ocr
 
@@ -73,12 +91,10 @@ def start_processing(window):
         else:
             voice = get_voice_for_name(name)
 
-        # prevent duplicate requests
-        # Testing mode permits one send per OCR start; otherwise dedupe exact text.
-        should_send = False
-        testing_limited = False
+
         if isinstance(text, str) and text.strip():
             with config.testing_lock:
+                # TODO add config.tested and move other ones to config too so UI can update it
                 if config.testing:
                     should_send = not config.tested
                     if should_send:
@@ -91,13 +107,14 @@ def start_processing(window):
                 if should_send:
                     config.last_text = text
 
+
         if should_send:
             print(f"TEXT SELECTED: {text}")
             config.duplicate = False
             pprint(f"SENDING", Color.GREEN)
             send(text.lower(), voice)
         elif testing_limited:
-            pprint(f"TESTING LIMIT REACHED, SKIPPING", Color.ERROR)
+            pprint(f"TESTING LIMIT REACHED, SKIPPING 2", Color.ERROR)
             config.duplicate = True
         else:
             pprint("DUPLICATE OR EMPTY TEXT, SKIPPING")
@@ -105,6 +122,8 @@ def start_processing(window):
             # TODO allow cycling between selections, as in first scan is selection 1, scan 2 selec 2 and loop, repeat
     else:
         print(f"No screenshot")
+
+
 
 
 # Get text from passed image
@@ -192,6 +211,12 @@ def grab_name_and_text_selections(screenshot):
 
 @staticmethod
 def get_voice_for_name(name):
+    # If recurring/repeated lines from same character return and reuuse pinned voice
+    # TODO unset pinned voice after new character name comes in, one is detected 
+    # if getattr(config, "pinned_voice", None):
+    #     pprint("Getting pinned voice: ", pinned_voice)
+    #     return config.pinned_voice
+    
     clean_name = name.strip().lower()
     print("Getting voice for:", clean_name)
 
