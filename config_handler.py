@@ -1,4 +1,13 @@
+from __future__ import annotations
+
 import threading
+from collections.abc import Callable, Mapping
+from typing import Any, Self, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from popup_gui import LiveControlPanel
+    from window_handler import Window
+
 from config_store import CONFIG_FILE, LOCAL_CONFIG_FILE, ConfigStore
 
 # TODO if statements for relevant places in code
@@ -17,7 +26,7 @@ _BOOL_ATTRS = {"debug", "testing", "media_cleanup"}
 _FLOAT_ATTRS = {"interval", "autoplay_interval", "speech_speed", "media_max_age_hours", "media_max_folder_mb"}
 _INT_ATTRS = {"kokoro_port", "media_max_files"}
 
-def as_bool(value, default=False):
+def as_bool(value: object, default: bool = False) -> bool:
     if isinstance(value, bool):
         return value
     if value is None:
@@ -25,7 +34,7 @@ def as_bool(value, default=False):
     return str(value).strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _coerce_live(attr, value):
+def _coerce_live(attr: str, value: Any) -> Any:
     if attr in _BOOL_ATTRS:
         return as_bool(value)
     if attr in _FLOAT_ATTRS:
@@ -46,7 +55,7 @@ class _Config:
     _lock = threading.Lock()
 
 
-    def __new__(cls, *args, **kwargs):
+    def __new__(cls, *args: object, **kwargs: object) -> Self:
         # ensure class can only be initialized once as a proper Singleton
         if not cls._instance:
             with cls._lock:
@@ -55,7 +64,7 @@ class _Config:
                     cls._instance = super().__new__(cls)
         return cls._instance
 
-    def __init__(self, filename=CONFIG_FILE):
+    def __init__(self, filename: str = CONFIG_FILE) -> None:
         # ensure init can only be run once
         if _Config._initialized:
             return
@@ -68,18 +77,18 @@ class _Config:
         
         self.target_window_title = self.get("TARGET_WINDOW_TITLE") or "Settings"
         self.target_window_path = self.get("TARGET_WINDOW_PATH")
-        self.target_window = None
-        self.active_window = None
-        self.name_selector, self.text_selector = self.get_window_selection_keys(self.get("TARGET_WINDOW_TITLE")) or None # TODO test, make sure this is
-        # TODO improve name and text selector setup to begin with
-        
+        self.target_window: Window | None = None
+        self.active_window: Window | None = None
+        self.name_selector: dict[str, int] | None = None
+        self.text_selector: dict[str, int] | None = None
+        self.popup: LiveControlPanel | None = None
         self.active_tts_api = self.get("ACTIVE_TTS_API") or "KOKORO"
         stored = self.store.json or {}
-        self.default_voice = stored.get("DEFAULT_VOICE") or stored.get("DEFAULT_KOKORO_VOICE") or "af_bella"
-        self.voice_map = self.get('VOICE_MAP') # map character names to the desired Kokoro voice codes
-        self.last_text = None
-        self.interval = float(self.get("INTERVAL")) # autoplay interval
-        
+        self.default_voice: str = stored.get("DEFAULT_VOICE") or stored.get("DEFAULT_KOKORO_VOICE") or "af_bella"
+        self.voice_map: dict[str, str] = self.get('VOICE_MAP') or {} # map character names to the desired Kokoro voice codes
+        self.last_text: str | None = None
+        interval = self.get("INTERVAL")
+        self.interval = float(interval) if interval is not None else 1.0 # autoplay interval
         self._running = True
         self.next = False
         self.debug = as_bool(self.get("DEBUG"))
@@ -91,12 +100,13 @@ class _Config:
         self.target_list = self.get("TARGET_LIST")
         self.duplicate = False
         self._autoplay = False
-        self.autoplay_interval = float(self.get("AUTOPLAY_INTERVAL"))
-        self.text_corrections = self.get("TEXT_CORRECTIONS")
+        autoplay_interval = self.get("AUTOPLAY_INTERVAL")
+        self.autoplay_interval = float(autoplay_interval) if autoplay_interval is not None else 1.0
+        self.text_corrections: dict[str, str] = self.get("TEXT_CORRECTIONS") or {}
         self.listeners = []
-        self.on_start = None
-        self.on_stop = None
-        self.ocr = None
+        self.on_start: Callable[[], None] | None = None
+        self.on_stop: Callable[[], None] | None = None
+        self.ocr: bool | None = None
         self.testing = as_bool(self.get("TESTING"))
         self.tested = False
         self.testing_lock = threading.Lock()
@@ -125,7 +135,7 @@ class _Config:
         return self._running
 
     @running.setter
-    def running(self, value: bool):
+    def running(self, value: bool) -> None:
         print("Running: " + str(value))
         if self._running != value:
             self._running = value
@@ -141,25 +151,25 @@ class _Config:
         return self._autoplay
 
     @autoplay.setter
-    def autoplay(self, value: bool):
+    def autoplay(self, value: bool) -> None:
         print("Autoplay: " + str(value))
         self._autoplay = value
 
 
-    def load_json(self, filename):
+    def load_json(self, filename: str) -> bool | None:
         return self.store.load_json(filename)
 
 
-    def get(self, key):
+    def get(self, key: str) -> Any:
         return self.store.get(key)
 
-    def load(self, filename):
+    def load(self, filename: str) -> bool | None:
         return self.store.load(filename, prefer_local=filename == CONFIG_FILE)
 
-    def update(self, key, value):
+    def update(self, key: str, value: object) -> None:
         self.update_many({key: value})
 
-    def update_many(self, values):
+    def update_many(self, values: Mapping[str, object]) -> None:
             prepared = {}
             for key, value in values.items():
                 value = _coerce_live(key, value)
@@ -175,13 +185,13 @@ class _Config:
                     setattr(self, key, value)
 
     @staticmethod
-    def get_window_key(window_title, affix=""):
+    def get_window_key(window_title: str | None, affix: str = "") -> str:
         return f"{window_title}{affix}"
 
-    def get_target_window_selection_keys(self):
+    def get_target_window_selection_keys(self) -> tuple[str, str]:
         return self.get_window_selection_keys(self.target_window_title)
 
-    def get_window_selection_keys(self, window_title):
+    def get_window_selection_keys(self, window_title: str | None) -> tuple[str, str]:
         window_key = self.cleanup_key(f"{window_title}")
 
         name_key = self.get_window_key(window_key, "_NAME_COORDS")
@@ -192,7 +202,7 @@ class _Config:
         return name_key, text_key
 
     # checks saved screen selections for window to skip constant manual repeat selections
-    def get_window_selections(self, window_title):
+    def get_window_selections(self, window_title: str | None) -> tuple[dict[str, int] | None, dict[str, int] | None]:
         name_key, text_key = self.get_window_selection_keys(window_title)
 
         if self.has_keys(name_key, text_key):
@@ -206,19 +216,19 @@ class _Config:
             print(f"ERROR: Could not find {name_key} and {text_key}")
             return None, None
 
-    def get_target_window_selections(self):
+    def get_target_window_selections(self) -> tuple[dict[str, int] | None, dict[str, int] | None]:
         return self.get_window_selections(self.target_window_title)
 
-    def has_keys(self, *keys):
+    def has_keys(self, *keys: str) -> bool:
         return self.store.has_keys(*keys)
 
     @property
-    def json(self):
+    def json(self) -> dict[str, Any]:
         return self.store.json
 
     # turns key into proper json format and style
     @staticmethod
-    def cleanup_key(key):
+    def cleanup_key(key: object) -> str:
         return str(key).replace(" ", "_").upper()
 
 
