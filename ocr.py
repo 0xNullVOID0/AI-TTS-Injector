@@ -2,7 +2,7 @@ import time
 import cv2
 import easyocr
 import numpy as np
-
+from helpers import Color, pprint
 from config_handler import config
 from image_processor import process_image
 from mkb_handler import mkb
@@ -24,10 +24,6 @@ ocr_counter = 0
 # TODO resize ocr image and other ocr pre and or post processing for more accurate scans
 # TODO turn into proper class
 
-should_send = False
-testing_limited = False
-
-
 @profiler.time_profile
 def send(text, voice):
     # prevent empty requests
@@ -39,23 +35,13 @@ def send(text, voice):
     q.add({"text": text, "voice": voice}, "download")
 
 @profiler.time_profile
-def start_processing(window):
-    global should_send, testing_limited
-    
+def start_processing(window):    
     image = None
     voice = config.default_voice
     
-    # TODO improve, do earleir, make cleaner
-    # prevent duplicate requests
-    # Testing mode permits one send per OCR start; otherwise dedupe exact text.
-
-
+    should_send = False
+    testing_limited = False
     
-    if testing_limited:
-        pprint(f"TESTING LIMIT REACHED, SKIPPING 1", Color.ERROR)
-        config.duplicate = True
-        return
-
     # TODO STORE IMAGE FIRST INSTEAD OF JUST RAW DATA before processing with ocr
 
     # only capture window if targeted window
@@ -71,25 +57,21 @@ def start_processing(window):
         # TODO adjust window area selectors if downscaling,
         # image = downscale(image, width, height)
 
+         # get name and raw text from the selections, None if the selections are not both set
+        selection = grab_name_and_text_selections(image)
 
-        # get name and text from window capture, returns 0,0 if no name and text selections were set
-        name, text = grab_name_and_text_selections(image)
-        text = process_ocr(text)
+        # full window scan disabled: only scan when name and text regions are set
+        if selection is None:
+            pprint("No name/text regions set, skipping scan")
+            return
+        else:
+            name, raw_text = selection
+            voice = get_voice_for_name(name)
 
-        # convert to ocr format
-        image = image[:, :, :3][:, :, ::-1]
-
-        # full window scan if name and text selections not set
-        if (name, text) == (0, 0):
-            print(f"Full window capture")
-            # image = downscale(image, width, height)
-            text = run_ocr(image, True)
-            print(f'text: {text}')
+        text = process_ocr(raw_text)
 
 
         # TODO especially if getting spammed similar requests start checking hard and confirm if something wrong is going on then cooldown till selection change or other update or long cooldown, more intense duplicate checks and such
-        else:
-            voice = get_voice_for_name(name)
 
 
         if isinstance(text, str) and text.strip():
@@ -165,9 +147,13 @@ def run_ocr(image, is_rgb=False):
 @profiler.time_profile
 def grab_name_and_text_selections(screenshot):
     # if these 2 selections have been set manually with keybinds or from the config then only scan and read those portions
-    if config.name_selector and config.text_selector:
+    # read each selector once; window_handler may not have assigned them yet
+    name_selector = getattr(config, "name_selector", None)
+    text_selector = getattr(config, "text_selector", None)
+    
+    if name_selector and text_selector:
         print("name and text SELECTED")
-        ns = config.name_selector
+        ns = name_selector
         name_crop = screenshot[
             ns["top"]: ns["top"] + ns["height"],
             ns["left"]: ns["left"] + ns["width"]
@@ -183,7 +169,7 @@ def grab_name_and_text_selections(screenshot):
 
         print(f'name: {name}')
 
-        ts = config.text_selector
+        ts = text_selector
         text_crop = screenshot[
             ts["top"]: ts["top"] + ts["height"],
             ts["left"]: ts["left"] + ts["width"]
@@ -206,6 +192,7 @@ def grab_name_and_text_selections(screenshot):
         return name, text
     else:
         print("NO name and text selected")
+        return None # TODO check this none repalcement of 0,0 
         return 0, 0 # return 0 if name and text selectors not set instead of None in case they are set but still return no value/text
 
 

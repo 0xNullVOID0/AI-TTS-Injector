@@ -5,7 +5,7 @@ from datetime import datetime
 
 colorama.init(autoreset=True)
 
-ANSI_SGR_REGEX = re.compile(r"\x1b\[[0-9;]*m")
+ANSI_COLORS_REGEX = re.compile(r"\x1b\[[0-9;]*m")
 ANSI_RESET = "\x1b[0m"
 
 
@@ -19,7 +19,7 @@ def _reset_colors(message):
     color = None
     position = 0
 
-    for match in ANSI_SGR_REGEX.finditer(message):
+    for match in ANSI_COLORS_REGEX.finditer(message):
         chunk = message[position:match.start()]
         if color is not None:
             chunk = chunk.replace("\n", f"{ANSI_RESET}\n{color}")
@@ -73,41 +73,3 @@ def log(log_filename="LOGC.log"):
     # Hijacks and captures all stdout and stderr globally across all scripts/modules
     sys.stdout = ConsoleLogger(log_filename)
     sys.stderr = sys.stdout
-    
-    
-    
-    
-# import logging
-# import colorama
-
-# colorama.init(autoreset=True)
-
-# class ColoredFormatter(logging.Formatter):
-#     # Koppel jouw ANSI-codes aan de standaard logging levels
-#     COLORS = {
-#         logging.DEBUG: "\033[90m",     # Grijs
-#         logging.INFO: "\033[36m",      # Cyaan
-#         logging.WARNING: "\033[33m",   # Geel
-#         logging.ERROR: "\033[31m",     # Rood
-#         logging.CRITICAL: "\033[91m",  # Bright Red
-#     }
-
-#     def format(self, record):
-#         color = self.COLORS.get(record.levelno, "\033[0m")
-#         reset = "\033[0m"
-#         # Voeg automatisch kleur toe aan de log-message
-#         record.msg = f"{color}{record.msg}{reset}"
-#         return super().format(record)
-
-# # Setup de logger
-# handler = logging.StreamHandler()
-# handler.setFormatter(ColoredFormatter("%(asctime)s [%(levelname)s] %(message)s"))
-
-# logger = logging.getLogger("AutomationBot")
-# logger.setLevel(logging.DEBUG)
-# logger.addHandler(handler)
-
-# # Testen maar:
-# logger.info("Systeem opgestart, scherm scannen...")
-# logger.warning("Laadtijd liep op...")
-# logger.error("Doelvenster niet gevonden!")

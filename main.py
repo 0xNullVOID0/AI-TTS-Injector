@@ -89,7 +89,8 @@ def select_portion(p: Action | None = None):
         region = selector.get_selection() # returns (left, top, width, height)
 
         if region:
-            name_key, text_key = config.get_window_selection_keys(config.target_window_title)
+            # multi-window programs (browsers) need per-window saved selections
+            name_key, text_key = config.get_window_selection_keys(config.target_window.title)
 
             # save selected areas to config to prevent constant repetition
             if p is Action.NAME:
