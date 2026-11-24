@@ -7,5 +7,11 @@
     },
     "python.languageServer": "Pylance",
     "python.analysis.diagnosticMode": "workspace",
-    "python.analysis.inlayHints.callArgumentNames": "all"
+    "python.analysis.inlayHints.callArgumentNames": "all",
+    // Ruff extension (installed) provides import sorting; run it on every save.
+    "[python]": {
+        "editor.codeActionsOnSave": {
+            "source.organizeImports": "always"
+        }
+    }
 }

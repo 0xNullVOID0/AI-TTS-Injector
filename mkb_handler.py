@@ -36,7 +36,7 @@ class Action(Enum):
 
 
 class Keybind(NamedTuple):
-    action: Action  # enum passed to on_trigger; its .name doubles as the KEYBINDS key in config.json
+    action: Action  # enum passed to on_trigger, its .name doubles as the KEYBINDS key in config.json
     default: str    # default keybind, gets overridden by custom binds from config.json
     on_release: bool = False  # fire on key release instead of key press(to prevent multiple triggers when holding down a key, for more precise step adjustments)
 
@@ -63,10 +63,11 @@ class _MkbHandler:
     def set_keybinds(self, trigger: Callable[[Action], None]) -> None:
         # Keybinds from config.json override the defaults per action
         configured = self.keybinds or {}
+        
         for keybind in self.KEYBIND_ACTIONS:
             hotkey = configured.get(keybind.action.name) or keybind.default
-            # the keyboard library passes args through opaquely, so the enum member reaches the trigger intact
-            try:
+            
+            try: # the keyboard library passes args through opaquely, so the enum member reaches the trigger intact
                 kb.add_hotkey(hotkey, trigger, args=(keybind.action,), trigger_on_release=keybind.on_release)
             except Exception as exc:  # fallback to default keybind if the configured one is invalid
                 print(f"Keybind {keybind.action.name} '{hotkey}' was not accepted: {exc}")

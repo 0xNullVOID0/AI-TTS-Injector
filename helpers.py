@@ -43,3 +43,13 @@ def pprint(string: str, color: Color = Color.INFO) -> None:
 
 # for c in Color:
 #     pprint("DIT IS RANDOM KLEUR TEKST hoi, hoe gaat het ermee. dit lees je nu in andere kleuren", c)
+
+
+# Verify cuda stuff for ocr debugging
+def debug_cuda():
+    import os
+    import torch
+    print(f"CUDA status: {torch.cuda.is_available()}")
+    print(f"DEBUG: Torch sees GPU: {torch.cuda.is_available()}")
+    print(f"DEBUG: Torch device name: {torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'None'}")
+    print(f"DEBUG: Python executable: {os.sys.executable}")

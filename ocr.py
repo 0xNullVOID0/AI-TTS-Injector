@@ -1,33 +1,29 @@
+from __future__ import annotations
+
 import time
 import cv2
 import easyocr
 import numpy as np
-from helpers import Color, pprint
+
 from config_handler import config
+from helpers import Color, debug_cuda, pprint
 from image_processor import process_image
 from mkb_handler import mkb
 from profiler import profiler
-from text_processor import process_ocr
 from queue_handler import q
+from text_processor import process_ocr
+from window_handler import Window
 
-
-# Verify cuda stuff for ocr debugging
-# import os
-# import torch
-# print(f"CUDA status: {torch.cuda.is_available()}")
-# print(f"DEBUG: Torch sees GPU: {torch.cuda.is_available()}")
-# print(f"DEBUG: Torch device name: {torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'None'}")
-# print(f"DEBUG: Python executable: {os.sys.executable}")
-reader = easyocr.Reader(['en'], gpu=True)
+# debug_cuda();
+reader = easyocr.Reader(['en'], gpu=True) # TODO get/set languages from config
 ocr_counter = 0
 
 # TODO resize ocr image and other ocr pre and or post processing for more accurate scans
 # TODO turn into proper class
 
 @profiler.time_profile
-def send(text, voice):
-    # prevent empty requests
-    if not text or not text.strip():
+def send(text: str, voice: str) -> None:
+    if not text or not text.strip(): # prevent empty requests
         print("EMPTY text")
         return
 
@@ -35,7 +31,7 @@ def send(text, voice):
     q.add({"text": text, "voice": voice}, "download")
 
 @profiler.time_profile
-def start_processing(window):    
+def start_processing(window: Window | None) -> None:
     with config.testing_lock: # prevent wasteful scanning if test limit already reached
         if config.testing and config.tested:
             pprint("TESTING LIMIT REACHED, SKIPPING SCAN", Color.WARNING)
@@ -54,7 +50,8 @@ def start_processing(window):
     if window and window.is_target():
         image = window.capture()
     else:
-        print("Not the target window")
+        pprint("Not the target window")
+        return
 
     if image is not None and image.size > 0:
         width, height = window.get_dimensions()
@@ -116,7 +113,7 @@ def start_processing(window):
 
 # Get text from passed image
 @profiler.time_profile
-def run_ocr(image, is_rgb=False):
+def run_ocr(image: np.ndarray, is_rgb: bool = False) -> str:
     # convert screenshot to easyOCR compatible format
     if not is_rgb:
         image = image[:, :, :3][:, :, ::-1]
@@ -151,7 +148,7 @@ def run_ocr(image, is_rgb=False):
         return all_text
 
 @profiler.time_profile
-def grab_name_and_text_selections(screenshot):
+def grab_name_and_text_selections(screenshot: np.ndarray) -> tuple[str, str] | None:
     # if these selections have been set manually with keybinds or from the config then only scan and read those portions
     # read each selector once; window_handler may not have assigned them yet
     name_selector = getattr(config, "name_selector", None)
@@ -212,7 +209,7 @@ def grab_name_and_text_selections(screenshot):
 
 
 @staticmethod
-def get_voice_for_name(name):
+def get_voice_for_name(name: str) -> str:
     # If recurring/repeated lines from same character return and reuuse pinned voice
     # TODO unset pinned voice after new character name comes in, one is detected 
     # if getattr(config, "pinned_voice", None):

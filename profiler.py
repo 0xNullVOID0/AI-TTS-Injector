@@ -19,6 +19,7 @@ class _Profiler(object):
         if not self.logger.handlers:
             # open log in append mode with UTF-8 to support OCR text characters
             self.handler = logging.FileHandler("profiler.log", encoding="utf-8")
+            
             # set log handlers and formatting
             self.formatter = logging.Formatter("[PROFILE] %(asctime)s | %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
             self.handler.setFormatter(self.formatter)
@@ -30,20 +31,19 @@ class _Profiler(object):
     def time_profile(self, func: Callable[P, R], *, max_arg_len: int = 310) -> Callable[P, R]: ...
 
     @overload
-    def time_profile(
-        self, func: None = None, *, max_arg_len: int = 310
-    ) -> Callable[[Callable[P, R]], Callable[P, R]]: ...
+    def time_profile(self, func: None = None, *, max_arg_len: int = 310) -> Callable[[Callable[P, R]], Callable[P, R]]: ...
 
-    def time_profile(
-        self, func: Callable[P, R] | None = None, *, max_arg_len: int = 310
-    ) -> Callable[P, R] | Callable[[Callable[P, R]], Callable[P, R]]:
+    def time_profile(self, func: Callable[P, R] | None = None, *, max_arg_len: int = 310
+                    ) -> Callable[P, R] | Callable[[Callable[P, R]], Callable[P, R]]:
         if func is None:
             return lambda f: self.time_profile(f, max_arg_len=max_arg_len)
 
         # methods receive the instance as first arg, which is skipped so its repr is never called
-        is_method = "." in func.__qualname__
+        is_method = "." in func.__qualname__   
+        
         # parameter names resolved once at decoration time, not on every call
         names = [p for p in inspect.signature(func).parameters]
+        
         if is_method:
             names = names[1:]
 
@@ -56,8 +56,8 @@ class _Profiler(object):
             finally:
                 end_time = time.perf_counter()
                 duration_ms = (end_time - start_time) * 1000
-                # ms first so the values line up for comparison, arguments of this specific call after
-                try:
+                
+                try: # ms first so the values line up for comparison, arguments of this specific call after
                     shown = args[1:] if is_method else args
                     args_text = self._format_args(shown, kwargs, names, max_arg_len)
                 except Exception as e:
@@ -68,9 +68,7 @@ class _Profiler(object):
         return wrapper
 
     @staticmethod
-    def _format_args(
-        args: Sequence[object], kwargs: Mapping[str, object], names: Sequence[str], max_len: int
-    ) -> str:
+    def _format_args(args: Sequence[object], kwargs: Mapping[str, object], names: Sequence[str], max_len: int) -> str:
         parts = []
         for i, a in enumerate(args):
             try:
@@ -79,13 +77,16 @@ class _Profiler(object):
                 value = f"<{type(a).__name__}>"
             parts.append((names[i] if i < len(names) else None, value))
         parts += list(kwargs.items())  # kwargs already carry their own names
+        
         # collapse newlines and indentation (numpy arrays repr across many lines) into one line per value
         formatted = []
         for name, value in parts:
             value = " ".join(str(value).split())
+            
             # shorten each value on its own so one long argument never hides the others
             if len(value) > max_len:
                 value = value[:max_len] + "..."
+                
             formatted.append(f"{name}={value}" if name else value)
         return ", ".join(formatted)
 

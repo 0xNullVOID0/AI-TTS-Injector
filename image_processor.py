@@ -13,8 +13,11 @@ from profiler import profiler
 # Downscales images for more accurate OCR due to font sizes and such
 @profiler.time_profile
 def downscale(image: NDArray[np.uint8]) -> NDArray[np.uint8]:
-    return image;
-    # TODO decide when downscale or not, add disable option to GUI popup and disable by default? or no? it breaks here for the browser for some reason, text is miniscule unreadable
+    # TODO decide when to downscale or not, add disable option to GUI popup and disable by default? or no?
+    # off by default since downscaling breaks already small text captures to become unreadable
+    if not config.downscaling:
+        return image
+
     # image = image.copy()
     height, width = image.shape[:2]
 
@@ -29,10 +32,11 @@ def downscale(image: NDArray[np.uint8]) -> NDArray[np.uint8]:
         new_width = int(width * scale_ratio)
         new_height = int(target_height)
 
+        folder = config.window_captures_folder
+        timestamp = time.strftime("%Y%m%d-%H%M%S")
+
         if config.debug:
-            folder = config.window_captures_folder
             os.makedirs(folder, exist_ok=True)
-            timestamp = time.strftime("%Y%m%d-%H%M%S")
             cv2.imwrite(f"{folder}/NORMAL_{timestamp}.png", image)
 
         print(f"Downscaling crop from {height}px to {new_height}px")
@@ -44,7 +48,6 @@ def downscale(image: NDArray[np.uint8]) -> NDArray[np.uint8]:
 
         if config.debug:
             cv2.imwrite(f"{folder}/DOWNSCALE_{timestamp}.png", image)
-
 
     # convert to ocr format
     # img_rgb = image[:, :, :3][:, :, ::-1]

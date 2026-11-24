@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable, Mapping
-from typing import Any, Self, TYPE_CHECKING
+from enum import IntEnum
+from typing import TYPE_CHECKING, Any, Self
 
 if TYPE_CHECKING:
     from popup_gui import LiveControlPanel
@@ -14,15 +15,15 @@ from config_store import CONFIG_FILE, LOCAL_CONFIG_FILE, ConfigStore
 # TODO save and keep or delete screenshots and audio depending on level
 # TODO performance tiers, queue sizes, saving or skipping debug screenshots, audio whatever
 # TODO turn off screenshots, turn off hard debug mode as in screenshots, turn off logging mode
-debug_levels = {
-    1: "ALL",
-    2: "INFO",
-    3: "WARNING",
-    4: "ERROR",
-    5: "CRITICAL",
-}
 
-_BOOL_ATTRS = {"debug", "testing", "media_cleanup", "name_optional"}
+class DebugLevel(IntEnum):
+    ALL = 1
+    INFO = 2
+    WARNING = 3
+    ERROR = 4
+    CRITICAL = 5
+
+_BOOL_ATTRS = {"debug", "testing", "media_cleanup", "name_optional", "downscaling"}
 _FLOAT_ATTRS = {"interval", "autoplay_interval", "speech_speed", "media_max_age_hours", "media_max_folder_mb"}
 _INT_ATTRS = {"kokoro_port", "media_max_files"}
 
@@ -71,9 +72,12 @@ class _Config:
 
         self.filename = filename
         self.store = ConfigStore(filename)
+        stored = self.store.json or {}
+        
         self.project_name = self.get("PROJECT_NAME")
         self.window_captures_folder = self.get("WINDOW_CAPTURES_FOLDER") or "window_captures"
         self.audio_folder = self.get("AUDIO_FOLDER")
+        self.debug = as_bool(self.get("DEBUG"))
         
         self.target_window_title = self.get("TARGET_WINDOW_TITLE") or "Settings"
         self.target_window_path = self.get("TARGET_WINDOW_PATH")
@@ -81,9 +85,9 @@ class _Config:
         self.active_window: Window | None = None
         self.name_selector: dict[str, int] | None = None
         self.text_selector: dict[str, int] | None = None
+        
         self.popup: LiveControlPanel | None = None
         self.active_tts_api = self.get("ACTIVE_TTS_API") or "KOKORO"
-        stored = self.store.json or {}
         self.default_voice: str = stored.get("DEFAULT_VOICE") or stored.get("DEFAULT_KOKORO_VOICE") or "af_bella"
         self.voice_map: dict[str, str] = self.get('VOICE_MAP') or {} # map character names to the desired Kokoro voice codes
         self.last_text: str | None = None
@@ -91,7 +95,7 @@ class _Config:
         self.interval = float(interval) if interval is not None else 1.0 # autoplay interval
         self._running = True
         self.next = False
-        self.debug = as_bool(self.get("DEBUG"))
+        
         self.ocr_counter = 0 # TOOD move
         self.characters = self.get("CHARACTERS")
         self.lookup_cache = self.get("LOOKUP_CACHE")
@@ -109,8 +113,10 @@ class _Config:
         self.ocr: bool | None = None
         self.testing = as_bool(self.get("TESTING"))
         self.name_optional = as_bool(self.get("NAME_OPTIONAL"), True)
+        self.downscaling = as_bool(self.get("DOWNSCALING"), False)
         self.tested = False
         self.testing_lock = threading.Lock()
+        
         # Voice APIs
         self.openrouter_base = "https://openrouter.ai/api/v1"
         self.openrouter_api_key = self.get("OPENROUTER_API_KEY") or ""

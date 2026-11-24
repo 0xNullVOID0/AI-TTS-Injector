@@ -4,6 +4,8 @@ import threading
 from collections.abc import Mapping
 from typing import Any
 
+from helpers import Color, pprint
+
 CONFIG_FILE = "config.json"
 LOCAL_CONFIG_FILE = "config.local.json"
 _WRITE_LOCK = threading.RLock()
@@ -23,7 +25,7 @@ class ConfigStore:
 
     def load_json(self, filename: str) -> bool | None:
         if not os.path.exists(filename):
-            print("CONFIG not found")
+            pprint("CONFIG not found")
             return None
 
         print(f"Loading config from {filename}")

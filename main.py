@@ -2,8 +2,8 @@ from logger import log
 log()
 
 # Press Double Shift to search everywhere for classes, files, tool windows, actions, and settings.
-import builtins
 import atexit
+import builtins
 import ctypes
 import os
 import threading
@@ -18,8 +18,10 @@ import pythoncom
 import win32con
 
 import ocr
+import popup_gui
 from config_handler import config
 from docker_manager import COMPOSE_FILE, COMPOSE_PROJECT, DockerManager
+from helpers import Color, pprint
 from mkb_handler import Action, mkb
 from profiler import profiler
 from queue_handler import q
@@ -33,11 +35,8 @@ import popup_gui
 setattr(builtins, "pprint", pprint)
 setattr(builtins, "Color", Color)
 
-docker_manager = DockerManager(
-    compose_file=COMPOSE_FILE,
-    project_name=COMPOSE_PROJECT,
-    compose_environment={"KOKORO_PORT": str(config.kokoro_port)},
-)
+docker_manager = DockerManager(compose_file=COMPOSE_FILE, project_name=COMPOSE_PROJECT, 
+                            compose_environment={"KOKORO_PORT": str(config.kokoro_port)},)
 atexit.register(docker_manager.close)
 
 # TODO configure pylance properly, remove ignore pyright?
@@ -84,22 +83,22 @@ def capture_screen():
 def select_portion(p: Action | None = None):
     # set snipped window as the target window automatically
     if not config.target_window and config.active_window and not config.active_window.is_blacklisted():
-        print("Target window not set, using active window as target")
+        pprint("Target window not set, using active window as target", Color.INPUT)
         title = config.active_window.title
         path = config.active_window.get_process_path() # None for elevated/protected windows
+        
         config.target_window_title = title
         config.update("TARGET_WINDOW_TITLE", title)
-        # keep the old path when the new window's path is unreadable, so a working
-        # target list entry is not wiped
-        if path:
+        
+        if path: # keep the old path when the new window's path is unreadable, so a working target list entry is not wiped
             config.target_window_path = path
             config.update("TARGET_WINDOW_PATH", path)
         config.target_window = config.active_window
 
     if config.target_window:
-        print("select portion IF target window")
+        pprint("Select portion of target window", Color.INFO)
         r = config.target_window.get_capture_region()
-        selector = SnippingSelector(**r) # unpack dictionary into class initializer with ** operator
+        selector = SnippingSelector(**r)  # unpack dictionary into class initializer with ** operator
         region = selector.get_selection() # returns (left, top, width, height)
 
         if region:
