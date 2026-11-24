@@ -36,6 +36,12 @@ def send(text, voice):
 
 @profiler.time_profile
 def start_processing(window):    
+    with config.testing_lock: # prevent wasteful scanning if test limit already reached
+        if config.testing and config.tested:
+            pprint("TESTING LIMIT REACHED, SKIPPING SCAN", Color.WARNING)
+            config.duplicate = True
+            return
+
     image = None
     voice = config.default_voice
     
@@ -146,28 +152,36 @@ def run_ocr(image, is_rgb=False):
 
 @profiler.time_profile
 def grab_name_and_text_selections(screenshot):
-    # if these 2 selections have been set manually with keybinds or from the config then only scan and read those portions
+    # if these selections have been set manually with keybinds or from the config then only scan and read those portions
     # read each selector once; window_handler may not have assigned them yet
     name_selector = getattr(config, "name_selector", None)
     text_selector = getattr(config, "text_selector", None)
-    
-    if name_selector and text_selector:
-        print("name and text SELECTED")
-        ns = name_selector
-        name_crop = screenshot[
-            ns["top"]: ns["top"] + ns["height"],
-            ns["left"]: ns["left"] + ns["width"]
-        ]
 
-        raw_name = run_ocr(name_crop, True)
+    # a text region alone is enough when the user opted out of setting a name region
+    if text_selector and (name_selector or config.name_optional):
+        print("text SELECTED" if not name_selector else "name and text SELECTED")
 
-        # print(f'name selector: {name_selector}')
-        # print(f'name_crop: {name_crop}')
+        if name_selector:
+            ns = name_selector
+            name_crop = screenshot[
+                ns["top"]: ns["top"] + ns["height"],
+                ns["left"]: ns["left"] + ns["width"]
+            ]
 
-        # remove brackets, common artifact characters, and all surrounding whitespace
-        name = raw_name.replace('[', '').replace(']', '').strip() if raw_name else ""
+            raw_name = run_ocr(name_crop, True)
 
-        print(f'name: {name}')
+            # print(f'name selector: {name_selector}')
+            # print(f'name_crop: {name_crop}')
+
+            # remove brackets, common artifact characters, and all surrounding whitespace
+            name = raw_name.replace('[', '').replace(']', '').strip() if raw_name else ""
+
+            print(f'name: {name}')
+        else:
+            # no name region: the default voice is used, save nothing to crop
+            name = ""
+            name_crop = None
+            print("no name region set, using default voice")
 
         ts = text_selector
         text_crop = screenshot[
@@ -185,7 +199,8 @@ def grab_name_and_text_selections(screenshot):
         if config.debug and not config.duplicate:
             timestamp = time.strftime("%Y%m%d-%H%M%S")
             # TODO from config
-            cv2.imwrite(f"{config.window_captures_folder}/debug_name_crop_{timestamp}.png", name_crop)
+            if name_crop is not None:
+                cv2.imwrite(f"{config.window_captures_folder}/debug_name_crop_{timestamp}.png", name_crop)
             cv2.imwrite(f"{config.window_captures_folder}/debug_text_crop_{timestamp}.png", text_crop)
 
 
@@ -204,8 +219,12 @@ def get_voice_for_name(name):
     #     pprint("Getting pinned voice: ", pinned_voice)
     #     return config.pinned_voice
     
-    clean_name = name.strip().lower()
+    clean_name = name.strip().lower() if name else ""
     print("Getting voice for:", clean_name)
+
+    if not clean_name:
+        # no name region: straight to the default voice
+        return config.default_voice
 
     for character, voice in config.voice_map.items():
         if character.lower() == clean_name:

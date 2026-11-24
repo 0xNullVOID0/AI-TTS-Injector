@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import queue
 import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -43,9 +44,23 @@ class AudioPlayer:
         self._worker: threading.Thread | None = None
         self._stop_event = threading.Event()
         self._skip_event = threading.Event()
+        self._pause_event = threading.Event()
         self._state_lock = threading.Lock()
         self._playing = False
         self.played = 0
+
+    @property
+    def paused(self) -> bool:
+        return self._pause_event.is_set()
+
+    def pause(self) -> None:
+        # hold the queue and interrupt the current clip; the worker stays alive
+        self._pause_event.set()
+        sd.stop()
+
+    # TODO fix proper resuming same file playback
+    def resume(self) -> None:
+        self._pause_event.clear()
 
     @property
     def running(self) -> bool:
@@ -62,6 +77,7 @@ class AudioPlayer:
 
         self._stop_event.clear()
         self._skip_event.clear()
+        self._pause_event.clear()
         self._worker = threading.Thread(target=self._run, name="audio-player", daemon=True)
         self._worker.start()
 
@@ -71,6 +87,7 @@ class AudioPlayer:
             return
 
         self._stop_event.set()
+        self._pause_event.clear()
         sd.stop()
         
         if worker is not threading.current_thread():
@@ -92,14 +109,23 @@ class AudioPlayer:
 
     def _run(self) -> None:
         while not self._stop_event.is_set():
+            # hold while paused: no next clip is pulled or played until resumed
+            if self._pause_event.is_set():
+                time.sleep(0.05)
+                continue
+
             try:
                 clip = self.audio_queue.get(timeout=0.25)
             except queue.Empty:
                 continue
 
+            # pause landed just after the get: put it back and hold instead of playing it
+            if self._pause_event.is_set():
+                self.audio_queue.put(clip)
+                self.audio_queue.task_done()
+                continue
+
             try:
-                if self._stop_event.is_set():
-                    break
                 if self._play(clip):
                     self.played += 1
             finally:

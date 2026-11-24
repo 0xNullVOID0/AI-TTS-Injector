@@ -27,13 +27,15 @@ class LiveControlPanel:
         self.root.attributes("-topmost", True)
         self.root.configure(bg="#1e1e24")
 
-        # set size and position
+        # set size and position; height comes from the built layout so no row is clipped
         screen_width = self.root.winfo_screenwidth()
-        window_width, window_height = 420, 260
+        window_width = 420
         x_coord = int((screen_width / 2) - (window_width / 2))
         y_coord = 150
-        self.root.geometry(f"{window_width}x{window_height}+{x_coord}+{y_coord}")
-        self.root.minsize(380, 240)
+
+        # let the body grow with the window; column 1 takes the extra width
+        self.root.columnconfigure(0, weight=1)
+        self.root.rowconfigure(1, weight=1)
 
         # UI config
         self.style = ttk.Style()
@@ -45,6 +47,16 @@ class LiveControlPanel:
         self.style.configure("Autoplay.TButton", font=("Segoe UI", 9, "bold"), borderwidth=0, focuscolor="none")
         self.style.configure("Testing.TButton", font=("Segoe UI", 9, "bold"), borderwidth=0, focuscolor="none")
         self.style.configure("TestReset.TButton", font=("Segoe UI", 8, "bold"), borderwidth=0, focuscolor="none")
+
+        self.style.configure("PlayPause.TButton", font=("Segoe UI", 9, "bold"), borderwidth=0, focuscolor="none")
+        self.style.map("PlayPause.TButton",
+                       background=[("active", "#4a4a5a")],
+                       foreground=[("active", "#ffffff")])
+
+        self.style.configure("NameReq.TButton", font=("Segoe UI", 9, "bold"), borderwidth=0, focuscolor="none")
+        self.style.map("NameReq.TButton",
+                       background=[("active", "#4a4a5a")],
+                       foreground=[("active", "#ffffff")])
 
         # map the active states so hover doesn't break them
         self.style.map("Running.TButton",
@@ -61,6 +73,12 @@ class LiveControlPanel:
 
         self.style.map("TestReset.TButton",
                        background=[("active", "#4a4a5a")],
+                       foreground=[("active", "#ffffff")])
+
+        self.style.configure("Rescan.TButton", font=("Segoe UI", 9, "bold"), borderwidth=0, focuscolor="none",
+                             background="#3a5a8c", foreground="#ffffff")
+        self.style.map("Rescan.TButton",
+                       background=[("active", "#4a6fa8")],
                        foreground=[("active", "#ffffff")])
 
         # container frame for header elements to allow side by side packing
@@ -177,13 +195,58 @@ class LiveControlPanel:
         self.btn_testing_reset.grid(row=4, column=2, padx=5, pady=6, sticky="e")
         self.refresh_testing_button_view()
 
+        # --- CONTROLLER 6: TTS Engine Selector Row ---
+        ttk.Label(container, text="Voice Engine:").grid(row=5, column=0, sticky="w", pady=6)
+
+        from voice_engine import VoiceAPI
+        self.str_tts_api = tk.StringVar(value=VoiceAPI(config.active_tts_api).value)
+        self.combo_tts = ttk.Combobox(container, textvariable=self.str_tts_api, state="readonly",
+                                      values=[api.value for api in VoiceAPI])
+        self.combo_tts.bind("<<ComboboxSelected>>", lambda e: self.on_tts_api_change(self.str_tts_api.get()))
+        self.combo_tts.grid(row=5, column=1, columnspan=2, sticky="ew", padx=10, pady=6)
+
+        # --- CONTROLLER 7: Name Required Toggle Row ---
+        ttk.Label(container, text="Name Region:").grid(row=6, column=0, sticky="w", pady=6)
+
+        self.btn_name_required = ttk.Button(container, style="NameReq.TButton", command=self.on_name_required_toggle)
+        self.btn_name_required.grid(row=6, column=1, columnspan=2, sticky="ew", padx=10, pady=6)
+        self.refresh_name_required_button_view()
+
+        # --- CONTROLLER 8: Queue Row (live sizes + controls) ---
+        ttk.Label(container, text="Queue:").grid(row=7, column=0, sticky="w", pady=6)
+
+        self.lbl_queue = ttk.Label(container, text="DL 0 | OCR 0 | AUD 0 | played 0")
+        self.lbl_queue.grid(row=7, column=1, columnspan=2, sticky="w", padx=10)
+
+        self.btn_play_pause = ttk.Button(container, style="PlayPause.TButton", command=self.on_play_pause_toggle)
+        self.btn_play_pause.grid(row=8, column=0, sticky="ew", padx=(10, 5), pady=6)
+        self.btn_skip = ttk.Button(container, text="SKIP", style="TestReset.TButton", command=self.on_skip)
+        self.btn_skip.grid(row=8, column=1, sticky="ew", padx=5, pady=6)
+        self.btn_clear = ttk.Button(container, text="CLEAR", style="TestReset.TButton", command=self.on_clear)
+        self.btn_clear.grid(row=8, column=2, sticky="ew", padx=10, pady=6)
+        self.refresh_play_pause_button_view()
+
+        # --- CONTROLLER 9: Rescan Row ---
+        self.btn_rescan = ttk.Button(container, text="RESCAN", style="Rescan.TButton", command=self.on_rescan)
+        self.btn_rescan.grid(row=9, column=0, columnspan=3, sticky="ew", pady=(12, 6))
+
         # --- Window resize from corner ---
+        # pack the grip before the body so it keeps its corner space when resized
         self.grip = tk.Label(self.root, text="◢", bg="#1e1e24", fg="#3e3e4a", font=("Segoe UI", 8), cursor="size_nw_se")
-        self.grip.pack(side="right", anchor="se")
+        self.grip.pack(side="bottom", anchor="se")
         self.grip.bind("<Button-1>", self.start_resize_drag)
         self.grip.bind("<B1-Motion>", self.execute_resize_drag)
 
         self.root.bind("<Escape>", lambda e: self.close())
+
+        # start the live queue counter refresh (self-rescheduling)
+        self.root.after(500, self.refresh_queue_view)
+
+        # fit the window to the finished layout so every row (incl. RESCAN) is visible
+        self.root.update_idletasks()
+        window_height = max(self.root.winfo_reqheight(), 300)
+        self.root.geometry(f"{window_width}x{window_height}+{x_coord}+{y_coord}")
+        self.root.minsize(380, window_height)
 
         # hide popup window until popup hotkey pressed
         self.root.withdraw()
@@ -266,6 +329,9 @@ class LiveControlPanel:
             self.btn_running_toggle.config(text="STOPPED / INACTIVE")
             self.style.configure("Running.TButton", background="#c62828", foreground="#ffffff")
 
+        # keep the PLAY/PAUSE button in sync with config.running
+        self.refresh_play_pause_button_view()
+
     def refresh_autoplay_button_view(self) -> None:
         if self.style is None:
             return
@@ -288,6 +354,84 @@ class LiveControlPanel:
         with config.testing_lock:
             config.tested = False
         print("Testing limit reset")
+
+    def on_tts_api_change(self, api: str) -> None:
+        from voice_engine import VoiceAPI, set_tts_api
+        try:
+            set_tts_api(VoiceAPI(api))
+        except Exception as e:
+            print(f"[Popup] TTS switch failed: {e}")
+            self.str_tts_api.set(VoiceAPI(config.active_tts_api).value)
+
+    def on_name_required_toggle(self) -> None:
+        # button means "name required"; config stores the inverse (name_optional)
+        config.name_optional = not config.name_optional
+        config.update("NAME_OPTIONAL", config.name_optional)
+        self.refresh_name_required_button_view()
+
+    def refresh_name_required_button_view(self) -> None:
+        if self.style is None:
+            return
+
+        if config.name_optional:
+            self.btn_name_required.config(text="NAME OPTIONAL")
+            self.style.configure("NameReq.TButton", background="#4a4a5a", foreground="#ffffff")
+        else:
+            self.btn_name_required.config(text="NAME REQUIRED")
+            self.style.configure("NameReq.TButton", background="#b26a00", foreground="#ffffff")
+
+    def on_skip(self) -> None:
+        from queue_handler import q
+        q.skip()
+
+    def on_play_pause_toggle(self) -> None:
+        from queue_handler import q
+        # pause/resume only the audio playback; System Loop keeps the pipeline running
+        if q.audio_player.paused:
+            q.resume()
+        else:
+            q.pause()
+        self.refresh_play_pause_button_view()
+
+    def refresh_play_pause_button_view(self) -> None:
+        if self.style is None or not hasattr(self, "btn_play_pause"):
+            return
+        from queue_handler import q
+
+        if q.audio_player.paused:
+            self.btn_play_pause.config(text="PLAY")
+            self.style.configure("PlayPause.TButton", background="#2e7d32", foreground="#ffffff")
+        else:
+            self.btn_play_pause.config(text="PAUSE")
+            self.style.configure("PlayPause.TButton", background="#c62828", foreground="#ffffff")
+
+    def on_clear(self) -> None:
+        from queue_handler import q
+        q.clear()
+        self.refresh_queue_view()
+
+    def refresh_queue_view(self) -> None:
+        if self.root is None:
+            return
+        from queue_handler import q
+        self.lbl_queue.config(
+            text=f"DL {q.download_queue.qsize()} | OCR {q.ocr_queue.qsize()} | "
+                 f"AUD {q.audio_player.qsize} | played {q.audio_played_counter}"
+        )
+        # keep the counters live while the window is open
+        self.root.after(500, self.refresh_queue_view)
+
+    def on_rescan(self) -> None:
+        # manual rescan of the current target window; runs the same path as a left click
+        import ocr
+        print("[Popup] RESCAN pressed")
+        if config.target_window is None:
+            print("[Popup] RESCAN: no target window set")
+            return
+        # a manual rescan forces a scan even when the testing budget is spent
+        with config.testing_lock:
+            config.tested = False
+        ocr.start_processing(config.target_window)
 
     def refresh_testing_button_view(self):
         if self.style is None:
@@ -338,12 +482,14 @@ class LiveControlPanel:
             self.root.withdraw()
         self.is_open = False
 
+    def bind_hotkey(self) -> None:
+        # call only once the Tk mainloop is running, otherwise show() hits root.after too early
+        keyboard.add_hotkey(self.keybind, self.show)
+
 def set_popup() -> LiveControlPanel:
-    # build panel, set its keybind and return it to main thread so it owns the TK mainloop 
+    # build panel and return it to main thread so it owns the TK mainloop
     panel_manager = LiveControlPanel()
     panel_manager.build_ui()
-
-    keyboard.add_hotkey(panel_manager.keybind, panel_manager.show)
 
     config.popup = panel_manager  # pass popup to config for easy global access
 

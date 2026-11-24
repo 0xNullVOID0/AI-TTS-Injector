@@ -100,11 +100,34 @@ class _QueueHandler():
         print('Skipping')
 
     @profiler.time_profile
+    def pause(self) -> None:
+        self.audio_player.pause()
+        print('[Queue] audio paused')
+
+    @profiler.time_profile
+    def resume(self) -> None:
+        self.audio_player.resume()
+        print('[Queue] audio resumed')
+
+    @profiler.time_profile
     def disable_ocr(self) -> None:
         if config.ocr:
             print('[Queue] Disabling OCR')
             self.ocr_worker_stop_event.set()
             config.ocr = False
+
+    @profiler.time_profile
+    def clear(self) -> None:
+        # drain every waiting queue so nothing left will be downloaded, OCR'd or played
+        for name, q_obj in (("download", self.download_queue), ("ocr", self.ocr_queue), ("audio", self.audio_player.audio_queue)):
+            dropped = 0
+            while True:
+                try:
+                    q_obj.get_nowait()
+                    dropped += 1
+                except queue.Empty:
+                    break
+            print(f"[Queue] cleared {name}: dropped {dropped}")
 
     @profiler.time_profile
     def add_smooth_fade(self, raw_audio_bytes: bytes, audio_format: str) -> bytes:

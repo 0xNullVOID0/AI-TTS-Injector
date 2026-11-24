@@ -22,7 +22,7 @@ debug_levels = {
     5: "CRITICAL",
 }
 
-_BOOL_ATTRS = {"debug", "testing", "media_cleanup"}
+_BOOL_ATTRS = {"debug", "testing", "media_cleanup", "name_optional"}
 _FLOAT_ATTRS = {"interval", "autoplay_interval", "speech_speed", "media_max_age_hours", "media_max_folder_mb"}
 _INT_ATTRS = {"kokoro_port", "media_max_files"}
 
@@ -108,6 +108,7 @@ class _Config:
         self.on_stop: Callable[[], None] | None = None
         self.ocr: bool | None = None
         self.testing = as_bool(self.get("TESTING"))
+        self.name_optional = as_bool(self.get("NAME_OPTIONAL"), True)
         self.tested = False
         self.testing_lock = threading.Lock()
         # Voice APIs
