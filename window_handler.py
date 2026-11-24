@@ -22,7 +22,6 @@ from helpers import Color, pprint
 from profiler import profiler
 
 
-
 EVENT_WINDOW_FOCUS_CHANGED: int = win32con.EVENT_OBJECT_FOCUS     # The ID for "Window Focus Changed" in Windows API https://learn.microsoft.com/en-us/windows/win32/winauto/event-constants
 EVENT_SYSTEM_FOREGROUND: int = win32con.EVENT_SYSTEM_FOREGROUND   # The Windows constant for focus change
 
@@ -31,17 +30,37 @@ EVENT_SYSTEM_FOREGROUND: int = win32con.EVENT_SYSTEM_FOREGROUND   # The Windows 
 # Load the Windows DLL for SetWinEventHook
 user32 = ctypes.windll.user32
 
+
+def _enable_dpi_awareness() -> None:
+    # Tk mouse coordinates, GetWindowRect and mss must all use the same physical
+    # pixels. System awareness stretches windows on monitors with a different DPI
+    # than the primary, which offsets snipped regions on mixed-resolution setups.
+    # Per-monitor awareness (2) keeps all three in physical pixels.
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        print("[Window] Process DPI awareness set (per-monitor)")
+    except (AttributeError, OSError):
+        if hasattr(user32, "SetProcessDPIAware"):
+            user32.SetProcessDPIAware()
+            print("[Window] Process DPI awareness set (system, per-monitor unavailable)")
+        else:
+            print("[Window] DPI awareness unavailable, running DPI-unaware")
+
+
+def _log_monitors() -> None:
+    # debug: compare monitor layout/DPI with snipping/capture coordinates
+    with mss.MSS() as sct:
+        for i, m in enumerate(sct.monitors):
+            print(f"[Monitor] idx={i} left={m['left']} top={m['top']} w={m['width']} h={m['height']}")
+    print(f"[Monitor] process DPI={ctypes.windll.user32.GetDpiForSystem() if hasattr(ctypes.windll.user32, 'GetDpiForSystem') else 'n/a'}")
+
+
+_enable_dpi_awareness()
+_log_monitors()
+
 # Define the callback types for SetWinEventHook
-WinEventProcess = ctypes.WINFUNCTYPE(
-    None,
-    wintypes.HANDLE,
-    wintypes.DWORD,
-    wintypes.HWND,
-    wintypes.LONG,
-    wintypes.LONG,
-    wintypes.DWORD,
-    wintypes.DWORD
-)
+WinEventProcess = ctypes.WINFUNCTYPE(None, wintypes.HANDLE, wintypes.DWORD, wintypes.HWND,
+                                    wintypes.LONG, wintypes.LONG, wintypes.DWORD, wintypes.DWORD)
 
 
 # mss objects are thread-affine, so a single shared instance is guarded by a
@@ -66,15 +85,12 @@ class WindowEventHook:
     (ctypes will crash if the WinEventProcess object is GC'd while hooked)."""
 
     def __init__(self) -> None:
-        # Register the full range of window-switch events, not just one:
-        # SetWinEventHook fires the callback for every event id between
-        # minEvent and maxEvent, so start at EVENT_SYSTEM_FOREGROUND to
-        # catch both FOREGROUND (process switch) and OBJECT_FOCUS (control
-        # focus) switches.
-        # Keep a strong reference to the callback for the hook's lifetime
+        # Only foreground changes (window switches). The previous range ran up to
+        # EVENT_OBJECT_FOCUS, which fired on every control focus in every app and
+        # flooded on_focus_change (process path lookups + OCR) constantly.
         self._callback: WinEventProcess | None = WinEventProcess(Window.on_focus_change)
         self._handle: int = user32.SetWinEventHook(
-            EVENT_SYSTEM_FOREGROUND, EVENT_WINDOW_FOCUS_CHANGED, 0,
+            EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0,
             self._callback, 0, 0,
             win32con.WINEVENT_OUTOFCONTEXT
         )
@@ -102,7 +118,6 @@ class Window:
         self.blacklisted: bool = False
         self.is_blacklisted()
         # print(f'Initialized {self}')
-
 
     def __repr__(self) -> str:
         return (f"[Window] {self.title}\nPID: {self.pid} Blacklisted: {self.blacklisted}\n"
@@ -184,9 +199,9 @@ class Window:
 
         # if target is None: # TODO irrelevant?
         #     return False
-        
-        # TODO if browser or other program with many tabs or windows then force stricter clearance, window/tab title need to match too then 
-        
+
+        # TODO if browser or other program with many tabs or windows then force stricter clearance, window/tab title need to match too then
+
         if self.is_blacklisted():
             return False
 
@@ -207,15 +222,32 @@ class Window:
         print(f"normalized targets: {normalized_target}")
         print(f"normalized targets: {normalized_targets}")
 
-        # TODO still do window title comparisons too?
         # TODO test programs with multiple windows, instances, popups whatever
-        # TODO bug, goes wrong if program with 2 windows/tabs, same process id and path but different windows such as chrome, one window is target and other is not, then it will always return true for both windows since path matches, but only one window is actually the target window, so need to check title too or something
         # TODO especially if they're on different monitors, then the window capture can/will be wrong and u'll get a empty text for OCR
-        # check both process path and title since title alone is too unreliable (and make sure they're not None/Null)
-        if normalized_path == normalized_target:
-            print("[Window] IS target")
+        # path alone is not enough: programs like browsers have many windows on the
+        # same process (tabs, popups, possibly on different monitors). The active target
+        # window, or a window matching both path and title, is the target - not every
+        # window whose path matches.
+        # the hwnd check only holds while that window still exists, otherwise a dead
+        # target hwnd would keep matching stale Window instances forever
+        if config.target_window and self.hwnd == config.target_window.hwnd and win32gui.IsWindow(self.hwnd):
+            print("[Window] IS target (matches active target window)")
+            self._is_target = True
+        elif normalized_target and normalized_path == normalized_target and self.title == config.target_window_title:
+            print("[Window] IS target (path + title match)")
             self._is_target = True
         elif normalized_path in normalized_targets:
+            # same multi-window rule as above: a configured path only counts as a
+            # match for the single window that owns it - every window of a browser
+            # sharing the process path would otherwise all match. If a live target
+            # is already designated in the same process (a sibling window, e.g. a
+            # second browser window on another monitor), keep that designation and
+            # don't steal the target to this sibling.
+            designated = config.target_window
+            if designated and win32gui.IsWindow(designated.hwnd) and designated.path == self.path:
+                print(f"[Window] sibling of designated target {designated.title}, keeping target")
+                self._is_target = False
+                return self._is_target
             print("[Window] on target list, continuing")
             self._is_target = True
         else:
@@ -321,7 +353,9 @@ class Window:
 
         if config.active_window.is_target():
             config.target_window = config.active_window
-            name_key, text_key = config.get_target_window_selection_keys()
+            
+            # multi-window programs (browsers) those differ, so per-window selections stay per-window
+            name_key, text_key = config.get_window_selection_keys(config.active_window.title)
 
             # TODO fix make more reliable
             config.name_selector = config.get(name_key)

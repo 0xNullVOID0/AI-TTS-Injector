@@ -81,7 +81,20 @@ def capture_screen():
 # get the selected area from user
 @profiler.time_profile
 def select_portion(p: Action | None = None):
-    # TODO what if no target window? also make snipping a window the new config.target_window?
+    # set snipped window as the target window automatically
+    if not config.target_window and config.active_window and not config.active_window.is_blacklisted():
+        print("Target window not set, using active window as target")
+        title = config.active_window.title
+        path = config.active_window.get_process_path() # None for elevated/protected windows
+        config.target_window_title = title
+        config.update("TARGET_WINDOW_TITLE", title)
+        # keep the old path when the new window's path is unreadable, so a working
+        # target list entry is not wiped
+        if path:
+            config.target_window_path = path
+            config.update("TARGET_WINDOW_PATH", path)
+        config.target_window = config.active_window
+
     if config.target_window:
         print("select portion IF target window")
         r = config.target_window.get_capture_region()
