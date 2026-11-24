@@ -4,6 +4,8 @@ import urllib.error
 import urllib.request
 import webbrowser
 from tkinter import Misc, messagebox
+
+from voice_engine import VoiceAPI
 from typing import Literal, TypedDict
 from urllib.parse import urlparse
 
@@ -121,7 +123,7 @@ def ensure_backend_ready(docker_manager: DockerManager, parent: Misc | None = No
     """Prepare the selected TTS backend; return False only when the user quits."""
     service_name = "kokoro-tts"
 
-    if config.active_tts_api != "KOKORO":
+    if config.active_tts_api != VoiceAPI.KOKORO:
         print(f"{config.active_tts_api} backend selected; the local Kokoro Docker service is not required.")
         return True
 

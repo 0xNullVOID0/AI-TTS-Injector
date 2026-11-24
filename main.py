@@ -25,6 +25,7 @@ from profiler import profiler
 from queue_handler import q
 from snipping_selector import SnippingSelector
 from startup_checks import ensure_backend_ready
+from voice_engine import VoiceAPI
 from window_handler import Window, EVENT_WINDOW_FOCUS_CHANGED, EVENT_SYSTEM_FOREGROUND, WindowEventHook
 from helpers import pprint, Color
 import popup_gui
@@ -218,18 +219,20 @@ def run():
     # TODO add more time.sleep() in places that require it, reduce cpu spam and infinite polling?
 
     # Don't start if user doesn't or can't pick, setup, start or install their TTS backend API
-    if config.active_tts_api == "KOKORO":
+    if config.active_tts_api == VoiceAPI.KOKORO:
         print("TTS API set to KOKORO")
         if not ensure_backend_ready(docker_manager, panel.root):
             return
     else:
-        if config.active_tts_api == "FISH_AUDIO":
+        if config.active_tts_api == VoiceAPI.FISH_AUDIO:
             print("TTS API set to FISH AUDIO")
 
     # bind start/stop functions from queue handler to config
     config.on_start = q.start
     config.on_stop = q.stop
     start_ocr()
+    
+    pprint("BOOTED: backend ready, hooks and OCR started", Color.SUCCESS)
 
     # TK's mainloop provides the thread's native message pump (required for Win32 hooks).
     # Using a recurring root.after callback to pump pythoncom messages and keep Ctrl+C responsive.
@@ -239,6 +242,7 @@ def run():
 
     try:
         panel.root.after(50, pump_messages)
+        panel.bind_hotkey()  # only bind popup keybind right before mainloop, prevent pre emptive starts
         panel.root.mainloop()
             
     except KeyboardInterrupt:

@@ -20,8 +20,8 @@ class _QueueHandler():
         self.downloader: threading.Thread | None = None
         self.ocr_worker: threading.Thread | None = None
         self.audio_player = AudioPlayer()
-        self.request_counter = 0
-        self.succ_request_counter = 0
+        self.request_counter = self._highest_saved_index() # resume numbering from highest index to not overwrite existing files
+        self.success_request_counter = 0
 
         # set global events for easy start/stop
         self.download_stop_event = threading.Event()
@@ -37,6 +37,18 @@ class _QueueHandler():
     @property
     def audio_queue(self) -> queue.Queue[AudioClip]:
         return self.audio_player.audio_queue
+
+    @staticmethod
+    def _highest_saved_index() -> int:
+        # highest leading number of saved files ("12.wav" or "12_Title.wav"), 0 if none
+        folder = Path(config.get("AUDIO_FOLDER") or "saved_audio")
+        return max((int(f.stem.split("_", 1)[0]) for f in folder.glob("*")
+                    if f.stem.split("_", 1)[0].isdigit()), default=0)
+
+    @staticmethod
+    def _get_window_title() -> str:
+        target = config.target_window
+        return target.filename_title() if target else "unknown"
 
     @property
     def audio_played_counter(self) -> int:
@@ -148,15 +160,15 @@ class _QueueHandler():
             print(f"Request counter: {self.request_counter}")
 
             audio_bytes = voice_engine.synthesize(download_task["text"], download_task["voice"])
-            self.succ_request_counter += 1
-            print(f"Successful request counter: {self.succ_request_counter}")
+            self.success_request_counter += 1
+            print(f"Successful request counter: {self.success_request_counter}")
 
             folder = Path(config.get("AUDIO_FOLDER") or "saved_audio")
             folder.mkdir(parents=True, exist_ok=True)
             audio_format = voice_engine.response_format.lower()
             if audio_format not in AUDIO_FORMATS:
                 raise ValueError(f"Unsupported audio response format: {audio_format}")
-            file_path = folder / f"{self.request_counter}.{audio_format}"
+            file_path = folder / f"{self.request_counter}_{self._get_window_title()}.{audio_format}"
 
             # add audio fade if no or low audio queue
             if self.audio_player.qsize <= 2:

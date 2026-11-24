@@ -1,3 +1,4 @@
+from enum import Enum
 from typing import Any, Literal
 
 from profiler import profiler
@@ -5,6 +6,10 @@ from openai import OpenAI
 from config_handler import config
 
 ResponseFormat = Literal["mp3", "opus", "aac", "flac", "wav", "pcm"]
+
+class VoiceAPI(str, Enum):
+    KOKORO = "KOKORO"          # local self hosted Kokoro
+    FISH_AUDIO = "FISH_AUDIO"  # Drama-3 (paid API)
 
 
 # TODO streaming chunks vs downloading full audio, maybe a config option for both? Streaming is more responsive but can be choppy if the network is slow, downloading is slower to start but more reliable and can be cached
@@ -19,22 +24,21 @@ class VoiceEngine():
         self.model: str = "kokoro"
         self.response_format: ResponseFormat = "pcm"
         self.extra_body: dict[str, Any] | None = None
-        self.api: str | None = config.active_tts_api
+        self.api: VoiceAPI = VoiceAPI(config.active_tts_api)
 
         # PCM has no header so set format metadata for playback, gets adjusted per Voice API
         self.sample_rate: int | None = 44100
-        self.channels: int = 1           # expected PCM channels: 1 = mono, 2 = stereo; mono still gets played through both speakers
-        self.sample_width: int = 2       # bytes per sample: 1 = 8-bit, 2 = 16-bit
+        self.channels: int = 1         # expected PCM channels: 1 = mono, 2 = stereo; mono still gets played through both speakers
+        self.sample_width: int = 2     # bytes per sample: 1 = 8-bit, 2 = 16-bit
 
         self.client: OpenAI = self.set_voice_API_client()
 
     # Set and configure OpenAI compatible client for selected TTS/Voice API(Local or External) 
     def set_voice_API_client(self) -> OpenAI:
         # TODO: add more voice API clients here, maybe a factory pattern or strategy pattern for different APIs
-        self.api = config.active_tts_api
+        self.api = VoiceAPI(config.active_tts_api)
         match self.api:
-            # TODO handle non options correctly, TODO make it an enum 
-            case "KOKORO": # Local self hosted Kokoro
+            case VoiceAPI.KOKORO:
                 self.model = "kokoro"
                 self.response_format = "wav"
                 self.sample_rate = None
@@ -51,7 +55,7 @@ class VoiceEngine():
                 }
                 url = f"{config.kokoro_host}:{config.kokoro_port}/v1"
                 return OpenAI(base_url=url, api_key="local-not-needed", timeout=10, max_retries=0)
-            case "FISH_AUDIO": # Drama-3 (Paid API)
+            case VoiceAPI.FISH_AUDIO:
                 self.model = config.fish_model
                 self.response_format = "pcm"
                 self.sample_rate = 44100
@@ -72,9 +76,9 @@ class VoiceEngine():
     # returns audio bytes for the given text and voice, raises openai.APIConnectionError or openai.APIStatusError on failure
     @profiler.time_profile
     def synthesize(self, text: str, voice: str) -> bytes:
-        request_voice = config.fish_voice if self.api == "FISH_AUDIO" else voice
+        request_voice = config.fish_voice if self.api == VoiceAPI.FISH_AUDIO else voice
         print(f"[VoiceEngine] synthesizing text: {text} with voice: {request_voice} using API: {self.api}")
-        if self.api == "FISH_AUDIO":
+        if self.api == VoiceAPI.FISH_AUDIO:
             with self.client.audio.speech.with_streaming_response.create(
                 model=self.model,
                 voice=request_voice,
@@ -94,3 +98,10 @@ class VoiceEngine():
 
 
 voice_engine = VoiceEngine()
+
+# rebuild the engine's settings for a new backend in place (queue_handler holds a direct reference)
+def set_tts_api(api: VoiceAPI) -> None:
+    config.update("ACTIVE_TTS_API", api.value)
+    config.active_tts_api = api.value
+    voice_engine.__init__()
+    print(f"[VoiceEngine] switched to {api.value}")

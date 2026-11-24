@@ -129,6 +129,12 @@ class Window:
     def __hash__(self) -> int:
         return hash(self.hwnd)
 
+    # live window title as a safe filename part, no Windows illegal chars, no runs of spaces
+    def filename_title(self, max_len: int = 60) -> str:
+        cleaned = "".join(" " if c in '<>:"/\\|?*' else c for c in self.title)
+        cleaned = "_".join(cleaned.split())[:max_len].strip("_")
+        return cleaned or "unknown"
+
 
 # TODO typehints
 # TODO getattr vs normal direct calling afwegingen  "Het grote verschil zit in veiligheid en foutafhandeling (fail-fast vs. silent fallback)." "getattr gebruik je eigenlijk alleen bij plugins, externe API's of dynamische objecten waarvan je vooraf niet zeker weet welke velden ze gaan bevatten."
