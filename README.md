@@ -43,6 +43,9 @@ Fish Audio currently uses its configured voice ID; per-speaker voice mapping is 
 6. `VoiceEngine` sends the text and selected voice to Kokoro or Fish Audio.
 7. The response is saved as an audio clip and handed to `AudioPlayer` for queued playback.
 
+### The Popup HUD/GUI for easy controls
+![Popup HUD/GUI for easy controls](assets/popup.png)
+
 ## Project Status
 
 | Area | State |

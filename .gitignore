@@ -5,6 +5,7 @@
 /window_captures
 *.log
 *.png
+!/assets/*.png
 *.wav
 *.pcm
 *.md
