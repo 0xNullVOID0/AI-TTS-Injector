@@ -21,7 +21,6 @@ from config_handler import config
 from helpers import Color, pprint
 from profiler import profiler
 
-
 EVENT_WINDOW_FOCUS_CHANGED: int = win32con.EVENT_OBJECT_FOCUS     # The ID for "Window Focus Changed" in Windows API https://learn.microsoft.com/en-us/windows/win32/winauto/event-constants
 EVENT_SYSTEM_FOREGROUND: int = win32con.EVENT_SYSTEM_FOREGROUND   # The Windows constant for focus change
 
@@ -190,6 +189,11 @@ class Window:
 
     def is_blacklisted(self) -> bool:
         if self.blacklisted: # prevent redundant blacklist checks
+            return True
+
+        # never target own windows (popup, snipping overlay), they share this python.exe process
+        if self.pid is not None and self.pid == os.getpid():
+            self.blacklisted = True
             return True
 
         if self.path:

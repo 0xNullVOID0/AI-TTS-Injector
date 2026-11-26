@@ -1,4 +1,5 @@
 from logger import log
+
 log()
 
 # Press Double Shift to search everywhere for classes, files, tool windows, actions, and settings.
@@ -19,6 +20,7 @@ import win32con
 
 import ocr
 import popup_gui
+from audio_player import play_booted_chime
 from config_handler import config
 from docker_manager import COMPOSE_FILE, COMPOSE_PROJECT, DockerManager
 from helpers import Color, pprint
@@ -28,9 +30,12 @@ from queue_handler import q
 from snipping_selector import SnippingSelector
 from startup_checks import ensure_backend_ready
 from voice_engine import VoiceAPI
-from window_handler import Window, EVENT_WINDOW_FOCUS_CHANGED, EVENT_SYSTEM_FOREGROUND, WindowEventHook
-from helpers import pprint, Color
-import popup_gui
+from window_handler import (
+    EVENT_SYSTEM_FOREGROUND,
+    EVENT_WINDOW_FOCUS_CHANGED,
+    Window,
+    WindowEventHook,
+)
 
 setattr(builtins, "pprint", pprint)
 setattr(builtins, "Color", Color)
@@ -39,8 +44,6 @@ docker_manager = DockerManager(compose_file=COMPOSE_FILE, project_name=COMPOSE_P
                             compose_environment={"KOKORO_PORT": str(config.kokoro_port)},)
 atexit.register(docker_manager.close)
 
-# TODO configure pylance properly, remove ignore pyright?
-# TODO add GUI for settings, config, customization like voice selection, target window selection
 # TODO live translation?
 # TODO pipeline CI/CD stuff
 # TODO better ocr post processing and other cleaning
@@ -232,6 +235,7 @@ def run():
     start_ocr()
     
     pprint("BOOTED: backend ready, hooks and OCR started", Color.SUCCESS)
+    play_booted_chime()
 
     # TK's mainloop provides the thread's native message pump (required for Win32 hooks).
     # Using a recurring root.after callback to pump pythoncom messages and keep Ctrl+C responsive.

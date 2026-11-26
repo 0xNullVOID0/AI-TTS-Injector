@@ -15,6 +15,8 @@ class Color(Enum):
     CYAN = "\033[36m"
     WHITE = "\033[37m"
 
+# TODO add orange, purple. other more colors./ differentiate window events from the rest of normal info cuz rn it dominates and bloats it
+
     # Bright
     BRIGHT_BLACK = "\033[90m" 
     BRIGHT_RED = "\033[91m"

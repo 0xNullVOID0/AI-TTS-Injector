@@ -1,9 +1,10 @@
 from enum import Enum
 from typing import Any, Literal
 
-from profiler import profiler
 from openai import OpenAI
+
 from config_handler import config
+from profiler import profiler
 
 ResponseFormat = Literal["mp3", "opus", "aac", "flac", "wav", "pcm"]
 
@@ -33,7 +34,7 @@ class VoiceEngine():
 
         self.client: OpenAI = self.set_voice_API_client()
 
-    # Set and configure OpenAI compatible client for selected TTS/Voice API(Local or External) 
+    # Set and configure OpenAI compatible client for selected TTS/Voice API(Local or External)
     def set_voice_API_client(self) -> OpenAI:
         # TODO: add more voice API clients here, maybe a factory pattern or strategy pattern for different APIs
         self.api = VoiceAPI(config.active_tts_api)

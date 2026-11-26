@@ -7,11 +7,24 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from numpy.typing import NDArray
 import sounddevice as sd
+from numpy.typing import NDArray
 from pydub import AudioSegment
 
 AUDIO_FORMATS = frozenset({"pcm", "wav", "mp3"})
+
+
+def play_booted_chime() -> None:
+    # short rising two-tone chime generated audio
+    sample_rate = 44100
+    tones = ((660.0, 0.12), (990.0, 0.18))  # (frequency Hz, duration s)
+    parts = []
+    for freq, dur in tones:
+        t = np.linspace(0, dur, int(sample_rate * dur), endpoint=False)
+        envelope = np.minimum(1.0, np.minimum(t, dur - t) / 0.01)  # short fades to avoid clicks
+        parts.append(0.3 * np.sin(2 * np.pi * freq * t) * envelope)
+    samples = np.concatenate(parts).astype(np.float32)
+    sd.play(samples, sample_rate)
 
 
 @dataclass(frozen=True, slots=True)

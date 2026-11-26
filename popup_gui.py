@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import threading
 import tkinter as tk
 from tkinter import ttk
-import threading
+
 import keyboard
+
 from config_handler import config
 
 
@@ -47,39 +49,21 @@ class LiveControlPanel:
         self.style.configure("Autoplay.TButton", font=("Segoe UI", 9, "bold"), borderwidth=0, focuscolor="none")
         self.style.configure("Testing.TButton", font=("Segoe UI", 9, "bold"), borderwidth=0, focuscolor="none")
         self.style.configure("TestReset.TButton", font=("Segoe UI", 8, "bold"), borderwidth=0, focuscolor="none")
-
         self.style.configure("PlayPause.TButton", font=("Segoe UI", 9, "bold"), borderwidth=0, focuscolor="none")
-        self.style.map("PlayPause.TButton",
-                       background=[("active", "#4a4a5a")],
-                       foreground=[("active", "#ffffff")])
-
         self.style.configure("NameReq.TButton", font=("Segoe UI", 9, "bold"), borderwidth=0, focuscolor="none")
-        self.style.map("NameReq.TButton",
-                       background=[("active", "#4a4a5a")],
-                       foreground=[("active", "#ffffff")])
-
-        # map the active states so hover doesn't break them
-        self.style.map("Running.TButton",
-                       background=[("active", "#4a4a5a")],
-                       foreground=[("active", "#ffffff")])
-
-        self.style.map("Autoplay.TButton",
-                       background=[("active", "#4a4a5a")],
-                       foreground=[("active", "#ffffff")])
-
-        self.style.map("Testing.TButton",
-                       background=[("active", "#4a4a5a")],
-                       foreground=[("active", "#ffffff")])
-
-        self.style.map("TestReset.TButton",
-                       background=[("active", "#4a4a5a")],
-                       foreground=[("active", "#ffffff")])
-
+        self.style.configure("Downscale.TButton", font=("Segoe UI", 9, "bold"), borderwidth=0, focuscolor="none")
         self.style.configure("Rescan.TButton", font=("Segoe UI", 9, "bold"), borderwidth=0, focuscolor="none",
                              background="#3a5a8c", foreground="#ffffff")
-        self.style.map("Rescan.TButton",
-                       background=[("active", "#4a6fa8")],
-                       foreground=[("active", "#ffffff")])
+
+        # map the active states so hover doesn't break them
+        self.style.map("Running.TButton", background=[("active", "#4a4a5a")], foreground=[("active", "#ffffff")])
+        self.style.map("Autoplay.TButton", background=[("active", "#4a4a5a")], foreground=[("active", "#ffffff")])
+        self.style.map("Testing.TButton", background=[("active", "#4a4a5a")], foreground=[("active", "#ffffff")])
+        self.style.map("TestReset.TButton", background=[("active", "#4a4a5a")], foreground=[("active", "#ffffff")])
+        self.style.map("PlayPause.TButton", background=[("active", "#4a4a5a")], foreground=[("active", "#ffffff")])
+        self.style.map("NameReq.TButton", background=[("active", "#4a4a5a")], foreground=[("active", "#ffffff")])
+        self.style.map("Downscale.TButton", background=[("active", "#4a4a5a")], foreground=[("active", "#ffffff")])
+        self.style.map("Rescan.TButton", background=[("active", "#4a6fa8")], foreground=[("active", "#ffffff")])
 
         # container frame for header elements to allow side by side packing
         self.header_frame = tk.Frame(self.root, bg="#2d2d3a")
@@ -212,23 +196,30 @@ class LiveControlPanel:
         self.btn_name_required.grid(row=6, column=1, columnspan=2, sticky="ew", padx=10, pady=6)
         self.refresh_name_required_button_view()
 
-        # --- CONTROLLER 8: Queue Row (live sizes + controls) ---
-        ttk.Label(container, text="Queue:").grid(row=7, column=0, sticky="w", pady=6)
+        # --- CONTROLLER 8: Downscaling Toggle Row ---
+        ttk.Label(container, text="Image Downscaling:").grid(row=7, column=0, sticky="w", pady=6)
+
+        self.btn_downscaling = ttk.Button(container, style="Downscale.TButton", command=self.on_downscaling_toggle)
+        self.btn_downscaling.grid(row=7, column=1, columnspan=2, sticky="ew", padx=10, pady=6)
+        self.refresh_downscaling_button_view()
+
+        # --- CONTROLLER 9: Queue Row (live sizes + controls) ---
+        ttk.Label(container, text="Queue:").grid(row=8, column=0, sticky="w", pady=6)
 
         self.lbl_queue = ttk.Label(container, text="DL 0 | OCR 0 | AUD 0 | played 0")
-        self.lbl_queue.grid(row=7, column=1, columnspan=2, sticky="w", padx=10)
+        self.lbl_queue.grid(row=8, column=1, columnspan=2, sticky="w", padx=10)
 
         self.btn_play_pause = ttk.Button(container, style="PlayPause.TButton", command=self.on_play_pause_toggle)
-        self.btn_play_pause.grid(row=8, column=0, sticky="ew", padx=(10, 5), pady=6)
+        self.btn_play_pause.grid(row=9, column=0, sticky="ew", padx=(10, 5), pady=6)
         self.btn_skip = ttk.Button(container, text="SKIP", style="TestReset.TButton", command=self.on_skip)
-        self.btn_skip.grid(row=8, column=1, sticky="ew", padx=5, pady=6)
+        self.btn_skip.grid(row=9, column=1, sticky="ew", padx=5, pady=6)
         self.btn_clear = ttk.Button(container, text="CLEAR", style="TestReset.TButton", command=self.on_clear)
-        self.btn_clear.grid(row=8, column=2, sticky="ew", padx=10, pady=6)
+        self.btn_clear.grid(row=9, column=2, sticky="ew", padx=10, pady=6)
         self.refresh_play_pause_button_view()
 
-        # --- CONTROLLER 9: Rescan Row ---
+        # --- CONTROLLER 10: Rescan Row ---
         self.btn_rescan = ttk.Button(container, text="RESCAN", style="Rescan.TButton", command=self.on_rescan)
-        self.btn_rescan.grid(row=9, column=0, columnspan=3, sticky="ew", pady=(12, 6))
+        self.btn_rescan.grid(row=10, column=0, columnspan=3, sticky="ew", pady=(12, 6))
 
         # --- Window resize from corner ---
         # pack the grip before the body so it keeps its corner space when resized
@@ -413,13 +404,34 @@ class LiveControlPanel:
     def refresh_queue_view(self) -> None:
         if self.root is None:
             return
+        # only tick while the popup is visible: a mid-drag label repaint causes the stutter
+        if not self.is_open:
+            self.root.after(500, self.refresh_queue_view)
+            return
         from queue_handler import q
-        self.lbl_queue.config(
-            text=f"DL {q.download_queue.qsize()} | OCR {q.ocr_queue.qsize()} | "
-                 f"AUD {q.audio_player.qsize} | played {q.audio_played_counter}"
-        )
+        text = (f"DL {q.download_queue.qsize()} | OCR {q.ocr_queue.qsize()} | "
+                f"AUD {q.audio_player.qsize} | played {q.audio_played_counter}")
+        # skip the config call when nothing changed so no repaint is triggered
+        if self.lbl_queue.cget("text") != text:
+            self.lbl_queue.config(text=text)
         # keep the counters live while the window is open
         self.root.after(500, self.refresh_queue_view)
+
+    def on_downscaling_toggle(self) -> None:
+        config.downscaling = not config.downscaling
+        config.update("DOWNSCALING", config.downscaling)
+        self.refresh_downscaling_button_view()
+
+    def refresh_downscaling_button_view(self) -> None:
+        if self.style is None:
+            return
+
+        if config.downscaling:
+            self.btn_downscaling.config(text="ON")
+            self.style.configure("Downscale.TButton", background="#2e7d32", foreground="#ffffff")
+        else:
+            self.btn_downscaling.config(text="OFF")
+            self.style.configure("Downscale.TButton", background="#4a4a5a", foreground="#ffffff")
 
     def on_rescan(self) -> None:
         # manual rescan of the current target window; runs the same path as a left click
@@ -449,14 +461,18 @@ class LiveControlPanel:
 
     # --- Frame Windows Mechanics ---
     def start_window_drag(self, event: tk.Event[tk.Misc]) -> None:
-        self.drag_start_x = event.x
-        self.drag_start_y = event.y
+        # capture pointer and window positions once; re-reading winfo_x() per event lags
+        # behind queued geometry() moves and makes the window accelerate and fly away
+        self.drag_start_x = event.x_root
+        self.drag_start_y = event.y_root
+        self.drag_start_wx = self.root.winfo_x()
+        self.drag_start_wy = self.root.winfo_y()
 
     def execute_window_drag(self, event: tk.Event[tk.Misc]) -> None:
         if self.root is None:
             return
-        x = self.root.winfo_x() + (event.x - self.drag_start_x)
-        y = self.root.winfo_y() + (event.y - self.drag_start_y)
+        x = self.drag_start_wx + (event.x_root - self.drag_start_x)
+        y = self.drag_start_wy + (event.y_root - self.drag_start_y)
         self.root.geometry(f"+{x}+{y}")
 
     def start_resize_drag(self, event: tk.Event[tk.Misc]) -> None:
